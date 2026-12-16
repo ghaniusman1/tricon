@@ -73,3 +73,9 @@ export const register = ({ name }) => mock({ name })
 
 /** POST /auth/login { email, password }  ->  { name } (+ token later) */
 export const login = ({ email }) => mock({ name: email.split('@')[0] })
+
+/**
+ * POST /auth/social { provider: 'google' | 'facebook' }  ->  { name } (+ token later)
+ * Real version: redirect to the provider's OAuth consent screen, the server exchanges the code for the profile.
+ */
+export const socialLogin = (provider) => mock({ name: `${provider[0].toUpperCase()}${provider.slice(1)} user` })
