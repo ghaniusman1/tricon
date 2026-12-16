@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { SERVICE_LINKS, ABOUT_LINKS } from '../data/infoLinks.js'
 
 const trust = [
   ['🚚', 'Free Shipping', 'On orders over US $10'],
@@ -21,11 +22,11 @@ const cols = [
   },
   {
     title: 'Customer Service',
-    links: [['Help center'], ['Track your order'], ['Returns & refunds'], ['Open a dispute'], ['Contact us']],
+    links: SERVICE_LINKS,
   },
   {
     title: 'About Tricon',
-    links: [['About us'], ['Careers'], ['Sell on Tricon'], ['Privacy policy'], ['Terms of use']],
+    links: ABOUT_LINKS,
   },
 ]
 

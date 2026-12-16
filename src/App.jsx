@@ -8,6 +8,8 @@ import ProductDetail from './pages/ProductDetail.jsx'
 import Cart from './pages/Cart.jsx'
 import Checkout from './pages/Checkout.jsx'
 import Signup from './pages/Signup.jsx'
+import { Help, TrackOrder, Returns, Dispute, Contact } from './pages/info/ServicePages.jsx'
+import { About, Careers, Sell, Privacy, Terms } from './pages/info/AboutPages.jsx'
 import { useCart } from './context/CartContext.jsx'
 
 function ScrollManager() {
@@ -32,6 +34,16 @@ export default function App() {
           <Route path="/cart" element={<Cart />} />
           <Route path="/checkout" element={<Checkout />} />
           <Route path="/signup" element={<Signup />} />
+          <Route path="/help" element={<Help />} />
+          <Route path="/track-order" element={<TrackOrder />} />
+          <Route path="/returns" element={<Returns />} />
+          <Route path="/dispute" element={<Dispute />} />
+          <Route path="/contact" element={<Contact />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/careers" element={<Careers />} />
+          <Route path="/sell" element={<Sell />} />
+          <Route path="/privacy" element={<Privacy />} />
+          <Route path="/terms" element={<Terms />} />
           <Route path="*" element={<div className="container empty"><h2>Page not found</h2></div>} />
         </Routes>
       </main>
