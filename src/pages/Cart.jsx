@@ -13,7 +13,11 @@ export default function Cart() {
       <div>
         <h1>Shopping cart ({count})</h1>
         <div className="block-card">
-          <div className="store-line">🏬 <b>Tricon Official Store</b></div>
+          <div className="store-line">
+            <span className="store-logo">T</span>
+            <b>Tricon Official Store</b>
+            <span className="store-tag">✓ Official</span>
+          </div>
           {items.map((i) => {
             const k = keyOf(i)
             return (

@@ -97,7 +97,7 @@ export default function Footer() {
         <div className="ft-pay" aria-label="Accepted payments">
           <i>VISA</i><i>MC</i><i>PayPal</i><i>COD</i>
         </div>
-        <button type="button" className="ft-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>↑ Back to top</button>
+        <button type="button" className="ft-top" data-tip="Back to top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>↑</button>
       </div>
     </footer>
   )

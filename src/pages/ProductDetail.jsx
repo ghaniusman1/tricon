@@ -77,7 +77,7 @@ export default function ProductDetail() {
           <img className="main" src={p.images[img]} alt={p.title} />
         </div>
 
-        <div className="info">
+        <div className="pdp-info">
           <h1>{p.title}</h1>
           <div className="meta-row">
             <span className="star">★ {p.rating}</span>

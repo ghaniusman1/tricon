@@ -74,16 +74,44 @@ export const Dispute = () => (
   </InfoLayout>
 )
 
+const CONTACT_CARDS = [
+  ['✉️', 'Email us', 'support@tricon.com', 'We reply within a day'],
+  ['💬', 'Live chat', 'Available 24/7', 'Average wait under 2 min'],
+  ['📞', 'Call us', '+1 800 123 4567', 'Mon–Sat, 9am–8pm'],
+]
+
 export const Contact = () => (
-  <InfoLayout title="Contact us" intro="Our team is available 24/7. We usually reply within a day.">
-    <InfoForm
-      button="Send message"
-      done="Message sent. Thank you — we'll be in touch soon."
-      fields={[
-        { name: 'name', placeholder: 'Your name' },
-        { name: 'email', placeholder: 'Email', type: 'email' },
-        { name: 'message', placeholder: 'How can we help?', type: 'textarea' },
-      ]}
-    />
-  </InfoLayout>
+  <div className="container contact">
+    <header className="contact-hero">
+      <h1>Contact us</h1>
+      <p>Questions about an order, a product or your account? Our team is here 24/7.</p>
+    </header>
+    <div className="contact-grid">
+      <div className="contact-cards">
+        {CONTACT_CARDS.map(([icon, title, main, sub]) => (
+          <div className="contact-card" key={title}>
+            <span className="contact-ico">{icon}</span>
+            <div>
+              <h3>{title}</h3>
+              <b>{main}</b>
+              <small>{sub}</small>
+            </div>
+          </div>
+        ))}
+      </div>
+      <div className="contact-form">
+        <h2>Send us a message</h2>
+        <InfoForm
+          button="Send message"
+          done="Message sent. Thank you — we'll be in touch soon."
+          fields={[
+            { name: 'name', placeholder: 'Your name' },
+            { name: 'email', placeholder: 'Email', type: 'email' },
+            { name: 'message', placeholder: 'How can we help?', type: 'textarea' },
+          ]}
+        />
+      </div>
+    </div>
+    <p className="info-note contact-help">Looking for quick answers? Visit the <Link to="/help">Help center</Link>.</p>
+  </div>
 )
