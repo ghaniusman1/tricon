@@ -1,16 +1,30 @@
 import { useEffect } from 'react'
-import { Routes, Route, useLocation } from 'react-router-dom'
-import Header from './components/Header.jsx'
-import Footer from './components/Footer.jsx'
+import { Routes, Route, useLocation, Navigate } from 'react-router-dom'
+import { useAuth } from './context/AuthContext.jsx'
+import { useSettings } from './context/SettingsContext.jsx'
+import { AuthProvider } from './context/AuthContext.jsx'
+import { SettingsProvider } from './context/SettingsContext.jsx'
+import { ToastProvider } from './context/ToastContext.jsx'
+import { WishlistProvider } from './context/WishlistContext.jsx'
+import { ToastContainer } from './components/Toast.jsx'
+import PublicLayout from './components/PublicLayout.jsx'
 import Home from './pages/Home.jsx'
 import Products from './pages/Products.jsx'
+import Categories from './pages/Categories.jsx'
 import ProductDetail from './pages/ProductDetail.jsx'
 import Cart from './pages/Cart.jsx'
 import Checkout from './pages/Checkout.jsx'
+import OrderSuccess from './pages/OrderSuccess.jsx'
+import CheckoutCancel from './pages/CheckoutCancel.jsx'
 import Signup from './pages/Signup.jsx'
+import ForgotPassword from './pages/ForgotPassword.jsx'
+import ResetPassword from './pages/ResetPassword.jsx'
+import Wishlist from './pages/Wishlist.jsx'
+import Profile, { ProfileOrder } from './pages/Profile.jsx'
+import Admin from './pages/Admin.jsx'
+import CmsPageView from './pages/CmsPageView.jsx'
 import { Help, TrackOrder, Returns, Dispute, Contact } from './pages/info/ServicePages.jsx'
 import { About, Careers, Sell, Privacy, Terms } from './pages/info/AboutPages.jsx'
-import { useCart } from './context/CartContext.jsx'
 
 function ScrollManager() {
   const { pathname } = useLocation()
@@ -20,35 +34,81 @@ function ScrollManager() {
   return null
 }
 
+function ProtectedRoute({ children, requireAdmin = false }) {
+  const { user, loading, isAuthenticated, isAdmin } = useAuth()
+  if (loading) return null
+  if (!isAuthenticated) return <Navigate to="/signup" replace />
+  if (requireAdmin && !isAdmin) return <Navigate to="/" replace />
+  return children
+}
+
+function CheckoutRoute({ children }) {
+  const { loading, isAuthenticated } = useAuth()
+  const { settings, loading: settingsLoading } = useSettings()
+  if (loading || settingsLoading) return null
+  const allowGuest = settings?.['checkout.allow_guest'] !== 'false'
+  if (!allowGuest && !isAuthenticated) return <Navigate to="/signup" replace />
+  return children
+}
+
 export default function App() {
-  const { toast } = useCart()
   return (
-    <>
-      <ScrollManager />
-      <Header />
-      <main>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/products" element={<Products />} />
-          <Route path="/product/:id" element={<ProductDetail />} />
-          <Route path="/cart" element={<Cart />} />
-          <Route path="/checkout" element={<Checkout />} />
-          <Route path="/signup" element={<Signup />} />
-          <Route path="/help" element={<Help />} />
-          <Route path="/track-order" element={<TrackOrder />} />
-          <Route path="/returns" element={<Returns />} />
-          <Route path="/dispute" element={<Dispute />} />
-          <Route path="/contact" element={<Contact />} />
-          <Route path="/about" element={<About />} />
-          <Route path="/careers" element={<Careers />} />
-          <Route path="/sell" element={<Sell />} />
-          <Route path="/privacy" element={<Privacy />} />
-          <Route path="/terms" element={<Terms />} />
-          <Route path="*" element={<div className="container empty"><h2>Page not found</h2></div>} />
-        </Routes>
-      </main>
-      <Footer />
-      <div className={`toast ${toast ? 'show' : ''}`}>✓ Added to cart</div>
-    </>
+    <AuthProvider>
+      <SettingsProvider>
+        <ToastProvider>
+          <WishlistProvider>
+          <>
+            <ScrollManager />
+            <Routes>
+              {/* Public routes wrapped in PublicLayout */}
+              <Route element={<PublicLayout />}>
+                <Route path="/" element={<Home />} />
+                <Route path="/products" element={<Products />} />
+                <Route path="/categories" element={<Categories />} />
+                <Route path="/product/:id" element={<ProductDetail />} />
+                <Route path="/p/:slug" element={<ProductDetail />} />
+                <Route path="/cart" element={<Cart />} />
+                <Route path="/signup" element={<Signup />} />
+                <Route path="/forgot-password" element={<ForgotPassword />} />
+                <Route path="/reset-password" element={<ResetPassword />} />
+                <Route path="/help" element={<Help />} />
+                <Route path="/track-order" element={<TrackOrder />} />
+                <Route path="/returns" element={<Returns />} />
+                <Route path="/dispute" element={<Dispute />} />
+                <Route path="/contact" element={<Contact />} />
+                <Route path="/about" element={<About />} />
+                <Route path="/careers" element={<Careers />} />
+                <Route path="/sell" element={<Sell />} />
+                <Route path="/privacy" element={<Privacy />} />
+                <Route path="/terms" element={<Terms />} />
+                <Route path="/page/contact" element={<Navigate to="/contact" replace />} />
+                <Route path="/page/about" element={<Navigate to="/about" replace />} />
+                <Route path="/page/:slug" element={<CmsPageView />} />
+                <Route path="*" element={<div className="container empty"><h2>Page not found</h2><p style={{ color: '#6b7280', marginBottom: 16 }}>The page you requested does not exist.</p><a href="/" className="btn-red">Back to Home</a></div>} />
+              </Route>
+
+              {/* Checkout routes (guest allowed unless checkout.allow_guest === 'false') */}
+              <Route element={<CheckoutRoute><PublicLayout /></CheckoutRoute>}>
+                <Route path="/checkout" element={<Checkout />} />
+                <Route path="/checkout/success" element={<OrderSuccess />} />
+                <Route path="/checkout/cancel" element={<CheckoutCancel />} />
+              </Route>
+
+              {/* Protected public routes (need auth, still public layout) */}
+              <Route element={<ProtectedRoute><PublicLayout /></ProtectedRoute>}>
+                <Route path="/profile" element={<Profile />} />
+                <Route path="/profile/order/:id" element={<ProfileOrder />} />
+                <Route path="/wishlist" element={<Wishlist />} />
+              </Route>
+
+              {/* Admin routes */}
+              <Route path="/admin" element={<ProtectedRoute requireAdmin><Admin /></ProtectedRoute>} />
+            </Routes>
+            <ToastContainer />
+          </>
+        </WishlistProvider>
+          </ToastProvider>
+      </SettingsProvider>
+    </AuthProvider>
   )
 }

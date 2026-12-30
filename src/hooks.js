@@ -23,7 +23,7 @@ export function useAsync(fn, deps = []) {
   useEffect(() => {
     let stale = false
     setState((s) => ({ ...s, loading: true, error: null }))
-    fn()
+    Promise.resolve(fn())
       .then((data) => { if (!stale) setState({ data, loading: false, error: null }) })
       .catch((error) => { if (!stale) setState({ data: null, loading: false, error }) })
     return () => { stale = true }

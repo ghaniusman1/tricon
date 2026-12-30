@@ -1,0 +1,6 @@
+@Tricon.Api_HostAddress = http://localhost:5136
+
+GET {{Tricon.Api_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

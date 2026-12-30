@@ -1,7 +1,39 @@
-node_modules
-dist
+# Dependencies & Frontend Build
+node_modules/
+dist/
+.vite/
+coverage/
+
+# Environment & Secrets
 .env
 .env.*
 !.env.example
+Tricon.Api/appsettings.Production.json
+
+# .NET Build & Publish Outputs
+bin/
+obj/
+publish/
+publish-linux/
+TestResults/
+*.dll
+*.exe
+*.pdb
+*.user
+*.suo
+*.cache
+
+# Archives & Temp Packages
+*.tar.gz
+*.zip
+
+# Runtime Uploaded Storage
+Tricon.Api/storage/
+
+# Logs & OS / IDE Files
 *.log
 .DS_Store
+Thumbs.db
+/.vs
+.vscode/
+.idea/

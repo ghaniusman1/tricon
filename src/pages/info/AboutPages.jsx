@@ -4,6 +4,7 @@ import InfoForm from '../../components/InfoForm.jsx'
 import Sections from '../../components/Sections.jsx'
 import StatGrid from '../../components/StatGrid.jsx'
 import RowList from '../../components/RowList.jsx'
+import { submitSupport } from '../../api/index.js'
 
 export const About = () => (
   <InfoLayout title="About us" intro="Smarter shopping, better living.">
@@ -30,7 +31,16 @@ export const Sell = () => (
     <Sections sections={[{ title: 'Why sell with us', list: ['Low commission, fast payouts.', 'Tools to manage products and orders.', 'Buyer Protection builds customer trust.'] }]} />
     <InfoForm
       button="Apply now"
-      done="Application received. We'll contact you soon."
+      onSubmit={(v) => submitSupport({
+        type: 'seller_application',
+        name: v.business,
+        email: v.email,
+        reason: 'Seller Application',
+        message: v.products,
+      })}
+      done={(_, res) => (
+        <p className="info-ok">✓ Application received {res?.reference ? `(Ref ${res.reference})` : ''}. We'll contact you soon.</p>
+      )}
       fields={[
         { name: 'business', placeholder: 'Business name' },
         { name: 'email', placeholder: 'Email', type: 'email' },

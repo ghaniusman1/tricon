@@ -1,0 +1,17 @@
+[Unit]
+Description=Tricon ASP.NET Core eCommerce API
+After=network.target
+
+[Service]
+WorkingDirectory=/var/www/tricon/api
+ExecStart=/usr/bin/dotnet /var/www/tricon/api/Tricon.Api.dll
+Restart=always
+RestartSec=10
+KillSignal=SIGINT
+SyslogIdentifier=tricon-api
+User=www-data
+Environment=ASPNETCORE_ENVIRONMENT=Production
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5000
+
+[Install]
+WantedBy=multi-user.target

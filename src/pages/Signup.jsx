@@ -1,6 +1,6 @@
-import { useCallback, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { login, register, socialLogin } from '../api/index.js'
+import { useCallback, useEffect, useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext.jsx'
 import Captcha from '../components/Captcha.jsx'
 import SocialButtons from '../components/SocialButtons.jsx'
 import Field from '../components/Field.jsx'
@@ -26,13 +26,22 @@ function validate(mode, f) {
 }
 
 export default function Signup() {
+  const { login, register, isAuthenticated } = useAuth()
+  const nav = useNavigate()
   const [mode, setMode] = useState('signin')
   const [f, setF] = useState({ name: '', email: '', password: '', agree: false, human: false })
   const [errs, setErrs] = useState({})
-  const [user, setUser] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [socialBusy, setSocialBusy] = useState('')
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      nav('/')
+    }
+  }, [isAuthenticated, nav])
+
+  if (isAuthenticated) return null
 
   const ch = (e) => {
     const { name, type, checked, value } = e.target
@@ -49,7 +58,12 @@ export default function Signup() {
     if (Object.keys(v).length) return
     setBusy(true); setErr('')
     try {
-      setUser(await (mode === 'register' ? register(f) : login(f)))
+      if (mode === 'register') {
+        await register({ name: f.name, email: f.email, password: f.password })
+      } else {
+        await login({ email: f.email, password: f.password })
+      }
+      nav('/')
     } catch (e2) {
       setErr(e2.message)
     } finally {
@@ -60,21 +74,14 @@ export default function Signup() {
   const social = async (provider) => {
     setSocialBusy(provider); setErr('')
     try {
-      setUser(await socialLogin(provider))
+      // Social login requires server-side IdToken validation — stubbed in the API.
+      // Replace with real provider SDK flow when Google/Facebook credentials are configured.
+      setErr(`Social login via ${provider} is not yet configured. Please use email instead.`)
     } catch (e2) {
       setErr(e2.message)
     } finally {
       setSocialBusy('')
     }
-  }
-
-  if (user) {
-    return (
-      <div className="container empty">
-        <h2>Welcome to Tricon{user.name ? `, ${user.name}` : ''}! 🎉</h2>
-        <Link to="/" className="btn-red">Start shopping</Link>
-      </div>
-    )
   }
 
   const isReg = mode === 'register'
@@ -113,7 +120,7 @@ export default function Signup() {
           ) : (
             <div className="auth-row">
               <label className="auth-check"><input type="checkbox" /> <span>Remember me</span></label>
-              <Link to="/contact">Forgot password?</Link>
+              <Link to="/forgot-password">Forgot password?</Link>
             </div>
           )}
           {errs.agree && <small className="fld-err" role="alert">{errs.agree}</small>}

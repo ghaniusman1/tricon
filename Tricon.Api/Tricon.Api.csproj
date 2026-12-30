@@ -1,0 +1,58 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <!-- Prevents Roslyn/design DLLs being copied to output via compilation context -->
+    <PreserveCompilationContext>false</PreserveCompilationContext>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.2.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Facebook" Version="8.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.Google" Version="8.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="8.0.0" />
+    <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="8.0.0" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="8.0.0" />
+    <PackageReference Include="Stripe.net" Version="47.0.0" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+
+    <!-- Tools + Design: migration scaffolding only — never deployed -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" Version="8.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="8.0.0">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <!--
+    Strip design-time / Roslyn DLLs from bin output after every build.
+    These are transitive deps of EF Design and try to load System.Runtime 10.0.0.0
+    which does not exist on the net8.0 runtime → HTTP 500.30 on startup.
+  -->
+  <Target Name="RemoveDesignTimeDlls" AfterTargets="Build">
+    <ItemGroup>
+      <_DesignDlls Include="$(OutputPath)Microsoft.EntityFrameworkCore.Design.dll" />
+      <_DesignDlls Include="$(OutputPath)Microsoft.CodeAnalysis.dll" />
+      <_DesignDlls Include="$(OutputPath)Microsoft.CodeAnalysis.CSharp.dll" />
+      <_DesignDlls Include="$(OutputPath)Microsoft.CodeAnalysis.Workspaces.dll" />
+      <_DesignDlls Include="$(OutputPath)Microsoft.CodeAnalysis.CSharp.Workspaces.dll" />
+      <_DesignDlls Include="$(OutputPath)Mono.TextTemplating.dll" />
+      <_DesignDlls Include="$(OutputPath)Humanizer.dll" />
+      <_DesignDlls Include="$(OutputPath)Microsoft.Extensions.DependencyModel.dll" />
+      <_DesignDlls Include="$(OutputPath)System.CodeDom.dll" />
+      <_DesignDlls Include="$(OutputPath)System.Composition.AttributedModel.dll" />
+      <_DesignDlls Include="$(OutputPath)System.Composition.Convention.dll" />
+      <_DesignDlls Include="$(OutputPath)System.Composition.Hosting.dll" />
+      <_DesignDlls Include="$(OutputPath)System.Composition.Runtime.dll" />
+      <_DesignDlls Include="$(OutputPath)System.Composition.TypedParts.dll" />
+    </ItemGroup>
+    <Delete Files="@(_DesignDlls)" ContinueOnError="true" />
+    <Message Text="Removed design-time DLLs from output." Importance="normal" />
+  </Target>
+
+</Project>

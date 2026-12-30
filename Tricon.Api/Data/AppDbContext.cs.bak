@@ -1,0 +1,63 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Tricon.Api.Models;
+
+namespace Tricon.Api.Data;
+
+public class AppDbContext(DbContextOptions<AppDbContext> options)
+    : IdentityDbContext<AppUser>(options)
+{
+    public DbSet<Product>       Products       { get; set; } = null!;
+    public DbSet<Category>      Categories     { get; set; } = null!;
+    public DbSet<Coupon>        Coupons        { get; set; } = null!;
+    public DbSet<Order>         Orders         { get; set; } = null!;
+    public DbSet<OrderItem>     OrderItems     { get; set; } = null!;
+    public DbSet<BannerSlide>   BannerSlides   { get; set; } = null!;
+    public DbSet<ProductReview> ProductReviews { get; set; } = null!;
+    public DbSet<AppSetting>    AppSettings    { get; set; } = null!;
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        // No FK from Product to Category — CategorySlug is a plain string column.
+        builder.Entity<Product>().Ignore("Category");
+
+        builder.Entity<Product>()
+            .Property(p => p.Price)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<Product>()
+            .Property(p => p.OldPrice)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<OrderItem>()
+            .Property(oi => oi.UnitPrice)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<Order>()
+            .Property(o => o.Total)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<Coupon>()
+            .Property(c => c.MinOrderAmount)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<Coupon>()
+            .Property(c => c.DiscountAmount)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<Order>()
+            .Property(o => o.ShippingCost)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<Product>()
+            .HasIndex(p => p.Slug)
+            .IsUnique();
+
+        builder.Entity<ProductReview>()
+            .HasIndex(r => new { r.ProductId, r.UserId })
+            .IsUnique()
+            .HasFilter("[UserId] IS NOT NULL");
+    }
+}

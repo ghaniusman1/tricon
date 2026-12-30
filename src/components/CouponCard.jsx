@@ -14,6 +14,8 @@ export default function CouponCard({ subtotal, applied, onApply, onRemove }) {
   const [err, setErr] = useState('')
   const [busy, setBusy] = useState(false)
   const { data: coupons } = useAsync(getCoupons, [])
+  // Defensive: dedupe by code so React keys stay unique even if the API ever returns dupes
+  const uniqueCoupons = (coupons || []).filter((c, i, arr) => arr.findIndex((x) => x.code === c.code) === i)
 
   const apply = async (value) => {
     setBusy(true); setErr('')
@@ -44,7 +46,7 @@ export default function CouponCard({ subtotal, applied, onApply, onRemove }) {
           </form>
           {err && <p className="coupon-err">{err}</p>}
           <div className="coupon-list">
-            {coupons?.map((c) => (
+            {uniqueCoupons.map((c) => (
               <button type="button" key={c.code} className="coupon-chip" onClick={() => apply(c.code)} disabled={busy || subtotal < c.min}>
                 <b>{c.code}</b><small>{c.label}</small>
               </button>

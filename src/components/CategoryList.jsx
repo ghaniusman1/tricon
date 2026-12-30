@@ -23,7 +23,14 @@ export default function CategoryList({ active = '', showAll = false, getHref = c
       {!categories && !error && Array.from({ length: 6 }, (_, i) => <span key={i} className="cat-sk" aria-hidden />)}
       {categories?.map((c) => (
         <Link key={c.slug} to={getHref(c.slug)} className={active === c.slug ? 'on' : ''}>
-          <span className="ci">{c.icon}</span>{c.name}<em>›</em>
+          <span className="ci">
+            {c.imageUrl ? (
+              <img src={c.imageUrl} alt="" style={{ width: 20, height: 20, borderRadius: 4, objectFit: 'cover', display: 'block' }} />
+            ) : (
+              c.icon
+            )}
+          </span>
+          {c.name}<em>›</em>
         </Link>
       ))}
     </nav>

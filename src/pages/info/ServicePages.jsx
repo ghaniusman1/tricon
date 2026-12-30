@@ -1,69 +1,127 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import InfoLayout from '../../components/InfoLayout.jsx'
 import Accordion from '../../components/Accordion.jsx'
 import InfoForm from '../../components/InfoForm.jsx'
 import Steps from '../../components/Steps.jsx'
 import Sections from '../../components/Sections.jsx'
+import { trackOrder, submitSupport } from '../../api/index.js'
+import { useSettings } from '../../context/SettingsContext.jsx'
+import { money } from '../../utils/format.js'
 
-const FAQ = [
-  ['How do I place an order?', 'Add items to your cart, open the cart and press Checkout. Enter your delivery details and choose a payment method.'],
-  ['Which payment methods do you accept?', 'Visa, Mastercard, PayPal and Cash on Delivery (COD) in supported areas.'],
-  ['How long does delivery take?', 'Most orders arrive in 5–12 business days. Free shipping applies to orders over US $10.'],
-  ['Can I change or cancel my order?', 'Yes, as long as it has not shipped. Contact us with your order number as soon as possible.'],
-  ['What if my item is damaged or wrong?', 'Open a dispute within 15 days of delivery and we will arrange a refund or replacement.'],
-]
+const TRACK_STEPS = ['Pending', 'Processing', 'Shipped', 'Delivered']
 
-export const Help = () => (
-  <InfoLayout title="Help center" intro="Quick answers to the most common questions.">
-    <Accordion items={FAQ} />
-    <p className="info-note">Still need help? <Link to="/contact">Contact us</Link></p>
-  </InfoLayout>
-)
+export const Help = () => {
+  const { get } = useSettings()
+  const freeThreshold = get('shipping.free_threshold', '10')
+  const returnDays = get('shipping.return_days', '30')
+  const FAQ = [
+    ['How do I place an order?', 'Add items to your cart, open the cart and press Checkout. Enter your delivery details and choose a payment method.'],
+    ['Which payment methods do you accept?', 'Card payments (Stripe) and Cash on Delivery (COD) in supported areas.'],
+    ['How long does delivery take?', `Most orders arrive in 5–12 business days. Free shipping applies to orders over US $${freeThreshold}.`],
+    ['Can I change or cancel my order?', 'Yes, as long as it has not shipped. Contact us with your order number as soon as possible.'],
+    ['What if my item is damaged or wrong?', `Open a dispute within ${returnDays} days of delivery and we will arrange a refund or replacement.`],
+  ]
 
-const TRACK_STEPS = ['Order placed', 'Packed', 'Shipped', 'Out for delivery', 'Delivered']
+  return (
+    <InfoLayout title="Help center" intro="Quick answers to the most common questions.">
+      <Accordion items={FAQ} />
+      <p className="info-note">Still need help? <Link to="/contact">Contact us</Link></p>
+    </InfoLayout>
+  )
+}
 
 export const TrackOrder = () => (
   <InfoLayout title="Track your order" intro="Enter your order number and the email used at checkout.">
     <InfoForm
-      button="Track"
+      button="Track Order"
+      onSubmit={(v) => trackOrder(Number(v.order), v.email)}
       fields={[
-        { name: 'order', placeholder: 'Order number' },
-        { name: 'email', placeholder: 'Email', type: 'email' },
+        { name: 'order', placeholder: 'Order number (e.g. 1)', type: 'number' },
+        { name: 'email', placeholder: 'Email used at checkout', type: 'email' },
       ]}
-      done={(v) => (
-        <div className="track">
-          <p className="info-note">Order <b>#{v.order}</b> — live tracking will appear here once orders are connected to the backend.</p>
-          <Steps steps={TRACK_STEPS} current={2} />
-        </div>
-      )}
+      done={(v, order) => {
+        if (!order) return null
+        const stepIdx = Math.max(0, TRACK_STEPS.indexOf(order.status))
+        const isCancelled = order.status === 'Cancelled'
+        return (
+          <div className="track">
+            <p className="info-note">
+              Order <b>#{order.id}</b> · Status: <b>{order.status}</b> · Total: <b>{money(order.total)}</b>
+              {order.trackingNumber && <> · Tracking: <b>{order.carrier ? `${order.carrier} ` : ''}{order.trackingNumber}</b></>}
+            </p>
+            {isCancelled ? (
+              <p className="err">This order has been cancelled.</p>
+            ) : (
+              <Steps steps={TRACK_STEPS} current={stepIdx} />
+            )}
+            {order.timeline?.length > 0 && (
+              <ul className="odv-timeline" style={{ marginTop: 14 }}>
+                {order.timeline.map((ev, i) => (
+                  <li key={i}>
+                    <span className="odv-dot" />
+                    <div className="odv-ev-body">
+                      <div className="odv-ev-head">
+                        <b>{ev.eventType}</b>
+                        <small>{new Date(ev.createdAt).toLocaleString()}</small>
+                      </div>
+                      <p>{ev.description}</p>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )
+      }}
     />
   </InfoLayout>
 )
 
-export const Returns = () => (
-  <InfoLayout title="Returns & refunds" intro="Not happy? Return it within 30 days.">
-    <Sections sections={[
-      { title: 'Return policy', list: [
-        'Items can be returned within 30 days of delivery.',
-        'Products must be unused and in original packaging.',
-        'Some items (underwear, perishables, custom orders) are non-returnable.',
-      ] },
-      { title: 'How to return', ordered: true, list: [
-        'Contact us with your order number and reason.',
-        'We send you a return label or instructions.',
-        'Ship the item back and we refund within 5–7 business days of receiving it.',
-      ] },
-    ]} />
-    <p className="info-note">Refunds go to your original payment method. Problem with an order? <Link to="/dispute">Open a dispute</Link>.</p>
-  </InfoLayout>
-)
+export const Returns = () => {
+  const { get } = useSettings()
+  const returnDays = get('shipping.return_days', '30')
+  return (
+    <InfoLayout title="Returns & refunds" intro={`Not happy? Return it within ${returnDays} days.`}>
+      <Sections sections={[
+        {
+          title: 'Return policy',
+          list: [
+            `Items can be returned within ${returnDays} days of delivery.`,
+            'Products must be unused and in original packaging.',
+            'Some items (underwear, perishables, custom orders) are non-returnable.',
+          ],
+        },
+        {
+          title: 'How to return',
+          ordered: true,
+          list: [
+            'Contact us with your order number and reason.',
+            'We send you a return label or instructions.',
+            'Ship the item back and we refund within 5–7 business days of receiving it.',
+          ],
+        },
+      ]} />
+      <p className="info-note">Refunds go to your original payment method. Problem with an order? <Link to="/dispute">Open a dispute</Link>.</p>
+    </InfoLayout>
+  )
+}
 
 export const Dispute = () => (
   <InfoLayout title="Open a dispute" intro="Item not received, damaged or not as described? Tell us what happened.">
     <InfoForm
       button="Submit dispute"
-      done="Dispute submitted. We will reply by email within 2 business days."
+      onSubmit={(v) => submitSupport({
+        type: 'dispute',
+        orderRef: v.order,
+        email: v.email,
+        reason: v.reason,
+        message: v.details,
+      })}
+      done={(_, res) => (
+        <p className="info-ok">
+          ✓ Dispute submitted {res?.reference ? `(Ref ${res.reference})` : ''}. Our team will review it and reply by email within 2 business days.
+        </p>
+      )}
       fields={[
         { name: 'order', placeholder: 'Order number' },
         { name: 'email', placeholder: 'Email', type: 'email' },
@@ -74,44 +132,62 @@ export const Dispute = () => (
   </InfoLayout>
 )
 
-const CONTACT_CARDS = [
-  ['✉️', 'Email us', 'support@tricon.com', 'We reply within a day'],
-  ['💬', 'Live chat', 'Available 24/7', 'Average wait under 2 min'],
-  ['📞', 'Call us', '+1 800 123 4567', 'Mon–Sat, 9am–8pm'],
-]
+export const Contact = () => {
+  const { get } = useSettings()
+  const siteTitle = get('site.title', 'Tricon')
+  const email = get('contact.email', 'support@tricon.com')
+  const phone = get('contact.phone', '+1 (800) 123-4567')
+  const address = get('contact.address', 'United States')
+  const CONTACT_CARDS = [
+    ['✉️', 'Email Support', email, 'Average response within 24 hours'],
+    ['📞', 'Phone Support', phone, 'Mon–Sat, 9:00 AM – 8:00 PM EST'],
+    ['📍', 'US Operations', address, 'Delivering nationwide across the US'],
+    ['💬', 'Order Disputes', 'Buyer Protection', 'Fast resolution for damaged or missing items'],
+  ]
 
-export const Contact = () => (
-  <div className="container contact">
-    <header className="contact-hero">
-      <h1>Contact us</h1>
-      <p>Questions about an order, a product or your account? Our team is here 24/7.</p>
-    </header>
-    <div className="contact-grid">
-      <div className="contact-cards">
-        {CONTACT_CARDS.map(([icon, title, main, sub]) => (
-          <div className="contact-card" key={title}>
-            <span className="contact-ico">{icon}</span>
-            <div>
-              <h3>{title}</h3>
-              <b>{main}</b>
-              <small>{sub}</small>
+  return (
+    <div className="container contact-v2">
+      <header className="contact-v2-hero">
+        <span className="contact-v2-pill">24/7 Customer Care</span>
+        <h1>Get in touch with {siteTitle}</h1>
+        <p>Have a question about your order, shipping, or products? Send us a message and our US support team will reply promptly.</p>
+      </header>
+      <div className="contact-v2-grid">
+        <div className="contact-v2-cards">
+          {CONTACT_CARDS.map(([icon, title, main, sub]) => (
+            <div className="contact-v2-card" key={title}>
+              <span className="contact-v2-ico">{icon}</span>
+              <div>
+                <h3>{title}</h3>
+                <b>{main}</b>
+                <small>{sub}</small>
+              </div>
             </div>
-          </div>
-        ))}
+          ))}
+        </div>
+        <div className="contact-v2-form">
+          <h2>Send us a message</h2>
+          <p className="contact-v2-sub">Fill out the form below and we'll get back to you by email.</p>
+          <InfoForm
+            button="Send message"
+            onSubmit={(v) => submitSupport({
+              type: 'contact',
+              name: v.name,
+              email: v.email,
+              message: v.message,
+            })}
+            done={(_, res) => (
+              <p className="info-ok">✓ Message sent {res?.reference ? `(Ref ${res.reference})` : ''}. Thank you — we'll be in touch soon.</p>
+            )}
+            fields={[
+              { name: 'name', placeholder: 'Your full name' },
+              { name: 'email', placeholder: 'Your email address', type: 'email' },
+              { name: 'message', placeholder: 'How can we help you today?', type: 'textarea' },
+            ]}
+          />
+        </div>
       </div>
-      <div className="contact-form">
-        <h2>Send us a message</h2>
-        <InfoForm
-          button="Send message"
-          done="Message sent. Thank you — we'll be in touch soon."
-          fields={[
-            { name: 'name', placeholder: 'Your name' },
-            { name: 'email', placeholder: 'Email', type: 'email' },
-            { name: 'message', placeholder: 'How can we help?', type: 'textarea' },
-          ]}
-        />
-      </div>
+      <p className="info-note contact-help">Looking for quick answers? Visit the <Link to="/help">Help center</Link> or <Link to="/track-order">Track your order</Link>.</p>
     </div>
-    <p className="info-note contact-help">Looking for quick answers? Visit the <Link to="/help">Help center</Link>.</p>
-  </div>
-)
+  )
+}
