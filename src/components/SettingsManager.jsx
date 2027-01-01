@@ -11,6 +11,7 @@ const GROUPS = [
       { key: 'site.title', label: 'Site Title', placeholder: 'Tricon' },
       { key: 'site.logo', label: 'Logo Text', placeholder: 'tricon.' },
       { key: 'site.logo_url', label: 'Logo Image URL (optional)', placeholder: 'https://example.com/logo.png', helper: 'If provided, displays an image logo in the header and footer instead of logo text.' },
+      { key: 'site.favicon_url', label: 'Favicon URL (optional)', placeholder: 'https://example.com/favicon.png', helper: 'Custom browser tab icon (.ico, .png, or .svg). Leave blank to use the default favicon.' },
       { key: 'site.tagline', label: 'Tagline', placeholder: 'Smarter shopping, better living.' },
       { key: 'site.description', label: 'Footer Description', type: 'textarea', placeholder: 'Short description shown in the footer.' },
       { key: 'site.copyright', label: 'Copyright Text', placeholder: '© {year} Tricon. All rights reserved.', helper: 'Use {year} for the current year.' },
@@ -74,6 +75,17 @@ const GROUPS = [
       { key: 'social.instagram', label: 'Instagram URL', placeholder: 'https://instagram.com/yourstore' },
       { key: 'social.x', label: 'X / Twitter URL', placeholder: 'https://x.com/yourstore' },
       { key: 'social.youtube', label: 'YouTube URL', placeholder: 'https://youtube.com/@yourstore' },
+    ],
+  },
+  {
+    id: 'session_time',
+    title: 'Session & Time Settings',
+    icon: '⏱️',
+    description: 'Configure login session timeout, store timezone, and date display format.',
+    fields: [
+      { key: 'auth.session_timeout_minutes', label: 'Session Timeout (minutes)', type: 'number', placeholder: '60', helper: 'Duration before an authenticated session expires (default: 60 minutes = 1 hour; min 5, max 43200). Applies on next login.' },
+      { key: 'site.timezone', label: 'Store Timezone', placeholder: 'America/New_York', helper: 'IANA timezone for US store operations (e.g. America/New_York, America/Chicago, America/Los_Angeles).' },
+      { key: 'site.date_format', label: 'Date Format', placeholder: 'MM/DD/YYYY', helper: 'Display format for dates (e.g. MM/DD/YYYY).' },
     ],
   },
 ]

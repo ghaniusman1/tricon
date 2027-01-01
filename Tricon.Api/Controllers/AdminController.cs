@@ -631,8 +631,10 @@ public class AdminController(
             if (!brand.IsActive) return BadRequest(new { message = $"Brand '{brand.Name}' is inactive and cannot be assigned to a new product." });
         }
 
-        var sku = string.IsNullOrWhiteSpace(req.Sku) ? null : req.Sku.Trim();
-        if (sku is not null && await db.Products.AnyAsync(p => p.Sku == sku))
+        var sku = string.IsNullOrWhiteSpace(req.Sku) ? await GenerateUniqueFiveDigitSkuAsync() : req.Sku.Trim();
+        if (!Regex.IsMatch(sku, @"^\d{5}$"))
+            return BadRequest(new { message = "SKU must be exactly 5 digits (e.g. 10428)." });
+        if (await db.Products.AnyAsync(p => p.Sku == sku))
             return BadRequest(new { message = $"SKU '{sku}' is already in use by another product." });
 
         var product = new Product
@@ -660,7 +662,7 @@ public class AdminController(
         await db.SaveChangesAsync();
         await SyncProductCategoriesAsync(product, req.CategorySlugs);
         return CreatedAtAction(nameof(CatalogController.GetProduct), "Catalog",
-            new { id = product.Id }, new { product.Id });
+            new { id = product.Id }, new { product.Id, product.Sku });
     }
 
     // PUT /api/admin/products/{id}
@@ -681,8 +683,11 @@ public class AdminController(
                 return BadRequest(new { message = $"Brand '{brand.Name}' is inactive and cannot be newly assigned." });
         }
 
-        var sku = req.Sku is null ? product.Sku : (string.IsNullOrWhiteSpace(req.Sku) ? null : req.Sku.Trim());
-        if (sku is not null && await db.Products.AnyAsync(p => p.Sku == sku && p.Id != id))
+        var rawSku = req.Sku is null ? product.Sku : req.Sku.Trim();
+        var sku = string.IsNullOrWhiteSpace(rawSku) ? await GenerateUniqueFiveDigitSkuAsync() : rawSku;
+        if (!Regex.IsMatch(sku, @"^\d{5}$"))
+            return BadRequest(new { message = "SKU must be exactly 5 digits (e.g. 10428)." });
+        if (await db.Products.AnyAsync(p => p.Sku == sku && p.Id != id))
             return BadRequest(new { message = $"SKU '{sku}' is already in use by another product." });
 
         product.Title          = req.Title.Trim();
@@ -713,6 +718,30 @@ public class AdminController(
         await db.SaveChangesAsync();
         await SyncProductCategoriesAsync(product, req.CategorySlugs);
         return NoContent();
+    }
+
+    private async Task<string> GenerateUniqueFiveDigitSkuAsync()
+    {
+        var existing = (await db.Products
+            .Where(p => p.Sku != null)
+            .Select(p => p.Sku!)
+            .ToListAsync())
+            .ToHashSet();
+
+        for (int i = 0; i < 100; i++)
+        {
+            var candidate = Random.Shared.Next(10000, 100000).ToString();
+            if (!existing.Contains(candidate))
+                return candidate;
+        }
+
+        for (int n = 10000; n < 100000; n++)
+        {
+            var candidate = n.ToString();
+            if (!existing.Contains(candidate))
+                return candidate;
+        }
+        return Random.Shared.Next(10000, 100000).ToString();
     }
 
     // PUT /api/admin/products/bulk-brand

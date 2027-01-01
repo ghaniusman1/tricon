@@ -40,6 +40,16 @@ import {
 import { useSettings } from '../context/SettingsContext.jsx'
 import { money } from '../utils/format.js'
 
+/* ───────────────────── Grid Action Icons ───────────────────── */
+const ActionIcons = {
+  view: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>,
+  edit: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>,
+  copy: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>,
+  del: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>,
+  check: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><polyline points="20 6 9 17 4 12"/></svg>,
+  hide: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24"/><line x1="1" y1="1" x2="23" y2="23"/></svg>,
+}
+
 /* ───────────────────── Modal Wrapper ───────────────────── */
 
 function Modal({ open, onClose, title, children }) {
@@ -874,11 +884,15 @@ export default function AdminDashboard() {
                         <div style={{ fontSize: '0.76rem', color: '#64748b' }}>★ {Number(p.rating || 0).toFixed(1)} ({p.reviewsCount || 0})</div>
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button className="admin-btn-sm" onClick={() => openView('products', p.id)}>View</button>
-                          <button className="admin-btn-sm" onClick={() => openEdit('products', p.id)}>Edit</button>
+                        <div className="admin-actions-row">
+                          <button type="button" className="admin-icon-btn" data-tooltip="View" title="View" aria-label="View" onClick={() => openView('products', p.id)}>{ActionIcons.view}</button>
+                          <button type="button" className="admin-icon-btn" data-tooltip="Edit" title="Edit" aria-label="Edit" onClick={() => openEdit('products', p.id)}>{ActionIcons.edit}</button>
                           <button
-                            className="admin-btn-sm"
+                            type="button"
+                            className="admin-icon-btn"
+                            data-tooltip="Duplicate"
+                            title="Duplicate"
+                            aria-label="Duplicate"
                             onClick={async () => {
                               try {
                                 await createAdminProduct({
@@ -903,9 +917,9 @@ export default function AdminDashboard() {
                               } catch (e) { showError(e.message || 'Failed to duplicate') }
                             }}
                           >
-                            Duplicate
+                            {ActionIcons.copy}
                           </button>
-                          <button className="admin-btn-sm del" onClick={() => openDelete('products', p.id, p.title)}>Delete</button>
+                          <button type="button" className="admin-icon-btn del" data-tooltip="Delete" title="Delete" aria-label="Delete" onClick={() => openDelete('products', p.id, p.title)}>{ActionIcons.del}</button>
                         </div>
                       </td>
                     </tr>
@@ -1050,10 +1064,10 @@ export default function AdminDashboard() {
                       </td>
                       <td>{c.discountActive && Number(c.discountPercent) > 0 ? <span className="status-badge delivered">{c.discountPercent}% OFF</span> : <span style={{ color: '#9ca3af' }}>—</span>}</td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button className="admin-btn-sm" onClick={() => openView('categories', c.id)}>View</button>
-                          <button className="admin-btn-sm" onClick={() => openEdit('categories', c.id)}>Edit</button>
-                          <button className="admin-btn-sm del" onClick={() => openDelete('categories', c.id, c.name)}>Delete</button>
+                        <div className="admin-actions-row">
+                          <button type="button" className="admin-icon-btn" data-tooltip="View" title="View" aria-label="View" onClick={() => openView('categories', c.id)}>{ActionIcons.view}</button>
+                          <button type="button" className="admin-icon-btn" data-tooltip="Edit" title="Edit" aria-label="Edit" onClick={() => openEdit('categories', c.id)}>{ActionIcons.edit}</button>
+                          <button type="button" className="admin-icon-btn del" data-tooltip="Delete" title="Delete" aria-label="Delete" onClick={() => openDelete('categories', c.id, c.name)}>{ActionIcons.del}</button>
                         </div>
                       </td>
                     </tr>
@@ -1231,7 +1245,9 @@ export default function AdminDashboard() {
                       </td>
                       <td><b>{money(o.total)}</b></td>
                       <td>
-                        <button className="admin-btn-sm" onClick={() => openView('orders', o.id)}>View Details</button>
+                        <div className="admin-actions-row">
+                          <button type="button" className="admin-icon-btn" data-tooltip="View Details" title="View Details" aria-label="View Details" onClick={() => openView('orders', o.id)}>{ActionIcons.view}</button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1375,10 +1391,10 @@ export default function AdminDashboard() {
                         </span>
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button className="admin-btn-sm" onClick={() => openView('coupons', c.id)}>View</button>
-                          <button className="admin-btn-sm" onClick={() => openEdit('coupons', c.id)}>Edit</button>
-                          <button className="admin-btn-sm del" onClick={() => openDelete('coupons', c.id, c.code)}>Delete</button>
+                        <div className="admin-actions-row">
+                          <button type="button" className="admin-icon-btn" data-tooltip="View" title="View" aria-label="View" onClick={() => openView('coupons', c.id)}>{ActionIcons.view}</button>
+                          <button type="button" className="admin-icon-btn" data-tooltip="Edit" title="Edit" aria-label="Edit" onClick={() => openEdit('coupons', c.id)}>{ActionIcons.edit}</button>
+                          <button type="button" className="admin-icon-btn del" data-tooltip="Delete" title="Delete" aria-label="Delete" onClick={() => openDelete('coupons', c.id, c.code)}>{ActionIcons.del}</button>
                         </div>
                       </td>
                     </tr>
@@ -1438,9 +1454,11 @@ export default function AdminDashboard() {
                       <td>{b.sortOrder}</td>
                       <td>{b.isActive ? '✓' : '✗'}</td>
                       <td>
-                        <button className="admin-btn-sm" onClick={() => openView('banners', b.id)}>View</button>
-                        <button className="admin-btn-sm" onClick={() => openEdit('banners', b.id)}>Edit</button>
-                        <button className="admin-btn-sm del" onClick={() => openDelete('banners', b.id, b.title)}>Delete</button>
+                        <div className="admin-actions-row">
+                          <button type="button" className="admin-icon-btn" data-tooltip="View" title="View" aria-label="View" onClick={() => openView('banners', b.id)}>{ActionIcons.view}</button>
+                          <button type="button" className="admin-icon-btn" data-tooltip="Edit" title="Edit" aria-label="Edit" onClick={() => openEdit('banners', b.id)}>{ActionIcons.edit}</button>
+                          <button type="button" className="admin-icon-btn del" data-tooltip="Delete" title="Delete" aria-label="Delete" onClick={() => openDelete('banners', b.id, b.title)}>{ActionIcons.del}</button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1566,31 +1584,38 @@ export default function AdminDashboard() {
                         </span>
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <div className="admin-actions-row">
                           {!r.isApproved ? (
                             <button
-                              className="admin-btn-sm"
-                              style={{ background: '#ecfdf5', color: '#059669', borderColor: '#a7f3d0' }}
+                              type="button"
+                              className="admin-icon-btn ok"
+                              data-tooltip="Approve"
+                              title="Approve"
+                              aria-label="Approve"
                               onClick={async () => {
                                 try { await approveAdminReview(r.id); showSuccess('Review approved'); loadAll() }
                                 catch (e) { showError(e.message || 'Failed to approve') }
                               }}
                             >
-                              Approve
+                              {ActionIcons.check}
                             </button>
                           ) : (
                             <button
-                              className="admin-btn-sm"
+                              type="button"
+                              className="admin-icon-btn"
+                              data-tooltip="Unapprove"
+                              title="Unapprove"
+                              aria-label="Unapprove"
                               onClick={async () => {
                                 try { await rejectAdminReview(r.id); showSuccess('Review hidden'); loadAll() }
                                 catch (e) { showError(e.message || 'Failed to reject') }
                               }}
                             >
-                              Unapprove
+                              {ActionIcons.hide}
                             </button>
                           )}
-                          <button className="admin-btn-sm" onClick={() => openView('reviews', r.id)}>View</button>
-                          <button className="admin-btn-sm del" onClick={() => openDelete('reviews', r.id, r.displayName)}>Delete</button>
+                          <button type="button" className="admin-icon-btn" data-tooltip="View" title="View" aria-label="View" onClick={() => openView('reviews', r.id)}>{ActionIcons.view}</button>
+                          <button type="button" className="admin-icon-btn del" data-tooltip="Delete" title="Delete" aria-label="Delete" onClick={() => openDelete('reviews', r.id, r.displayName)}>{ActionIcons.del}</button>
                         </div>
                       </td>
                     </tr>
@@ -1823,9 +1848,10 @@ function ProductForm({ mode, data, categories = [], brands = [], onSave, onCance
       }
     })
     .filter((img) => Boolean(img.url))
+  const randomFiveDigitSku = () => String(Math.floor(10000 + Math.random() * 90000))
   const [form, setForm] = useState({
     title: data?.title || '',
-    sku: data?.sku || '',
+    sku: data?.sku || randomFiveDigitSku(),
     description: data?.description || '',
     price: data?.price ? String(data.price) : '',
     oldPrice: data?.oldPrice ? String(data.oldPrice) : '',
@@ -1861,6 +1887,7 @@ function ProductForm({ mode, data, categories = [], brands = [], onSave, onCance
   const validate = () => {
     const errors = []
     if (!form.title.trim()) errors.push('Title is required')
+    if (form.sku.trim() && !/^\d{5}$/.test(form.sku.trim())) errors.push('SKU must be exactly 5 digits')
     if (form.price === '' || Number.isNaN(Number(form.price)) || Number(form.price) <= 0) errors.push('Price must be greater than 0')
     if (form.oldPrice !== '' && (Number.isNaN(Number(form.oldPrice)) || Number(form.oldPrice) < 0)) errors.push('Old price must be 0 or greater')
     if (form.discount !== '' && (Number.isNaN(Number(form.discount)) || Number(form.discount) < 0 || Number(form.discount) > 100)) errors.push('Discount must be between 0 and 100')
@@ -1942,11 +1969,29 @@ function ProductForm({ mode, data, categories = [], brands = [], onSave, onCance
           placeholder="e.g. Smart Watch Men Women Fitness Tracker"
           error={err && err.includes('Title') ? 'Title is required' : undefined}
         />
-        <FormField
-          label="SKU (Stock Keeping Unit)" name="sku"
-          value={form.sku} onChange={ch}
-          placeholder="e.g. TR-SW-001 (optional, unique)"
-        />
+        <div className="field">
+          <label htmlFor="prod-sku">SKU (5-digit auto-generated)</label>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <input
+              id="prod-sku"
+              className="admin-input"
+              name="sku"
+              value={form.sku}
+              onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
+              maxLength={5}
+              inputMode="numeric"
+              placeholder="5-digit SKU (auto-generated)"
+            />
+            <button
+              type="button"
+              className="admin-btn-sm"
+              onClick={() => setForm((prev) => ({ ...prev, sku: randomFiveDigitSku() }))}
+              style={{ whiteSpace: 'nowrap', padding: '8px 12px' }}
+            >
+              ↻ Regenerate
+            </button>
+          </div>
+        </div>
         {(() => {
           const selectedBrand = form.brandId
             ? (brands.find((b) => String(b.id) === form.brandId) || (data?.brandId && String(data.brandId) === form.brandId ? { id: data.brandId, name: data.brandName, logoUrl: data.brandLogoUrl, isActive: data.brandIsActive } : null))
@@ -2760,6 +2805,7 @@ function BannerForm({ mode, data, onSave, onCancel }) {
   const validate = () => {
     const errors = []
     if (!form.title.trim()) errors.push('Title is required')
+    if (form.sku.trim() && !/^\d{5}$/.test(form.sku.trim())) errors.push('SKU must be exactly 5 digits')
     if (!form.background.trim()) errors.push('Background is required')
     return errors
   }

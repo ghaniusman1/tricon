@@ -68,8 +68,7 @@ export default function PublicLayout() {
   const [query, setQuery] = useState('')
   const [searchCat, setSearchCat] = useState('')
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
-  const [email, setEmail] = useState('')
-  const [done, setDone] = useState(false)
+  const [drawerTab, setDrawerTab] = useState('menu')
   const [menus, setMenus] = useState([])
   const [clickedNavIdx, setClickedNavIdx] = useState(null)
   const { data: allCategories } = useCategories()
@@ -99,7 +98,6 @@ export default function PublicLayout() {
   const shippingThreshold = settings?.['shipping.free_threshold'] || '10'
   const returnDays = settings?.['shipping.return_days'] || '30'
   const topbarText = settings?.['topbar.text'] || `Free shipping on orders over US $${shippingThreshold} · ${returnDays}-day easy returns`
-  const newsletterPlaceholder = settings?.['newsletter.placeholder'] || contactEmail
   const paymentBadges = (settings?.['footer.payments'] || 'VISA, MC, PayPal, COD')
     .split(',')
     .map((s) => s.trim())
@@ -328,39 +326,93 @@ export default function PublicLayout() {
               </div>
               <button type="button" className="left-drawer-close" onClick={() => setMobileMenuOpen(false)} aria-label="Close menu">✕</button>
             </div>
+            <div className="left-drawer-tabs" role="tablist" aria-label="Mobile menu sections">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'menu'}
+                className={`left-drawer-tab${drawerTab === 'menu' ? ' active' : ''}`}
+                onClick={() => setDrawerTab('menu')}
+              >
+                Menu
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={drawerTab === 'categories'}
+                className={`left-drawer-tab${drawerTab === 'categories' ? ' active' : ''}`}
+                onClick={() => setDrawerTab('categories')}
+              >
+                Categories
+              </button>
+            </div>
             <div className="left-drawer-body">
-              <div className="left-drawer-sec">
-                <h4>Navigation</h4>
-                {navLinks.map((item, idx) => (
-                  <SmartLink key={`m-${item.label}-${idx}`} item={item} className="left-drawer-link" onClick={() => { setClickedNavIdx(idx); setMobileMenuOpen(false) }} />
-                ))}
-              </div>
-              {allCategories && allCategories.length > 0 && (
+              {drawerTab === 'menu' ? (
+                <>
+                  <div className="left-drawer-sec">
+                    <h4>Main Menu</h4>
+                    {navLinks.map((item, idx) => (
+                      <div key={`m-${item.label}-${idx}`}>
+                        <SmartLink item={item} className="left-drawer-link" onClick={() => { setClickedNavIdx(idx); setMobileMenuOpen(false) }} />
+                        {Array.isArray(item.children) && item.children.length > 0 && (
+                          <div style={{ paddingLeft: 14, borderLeft: '2px solid #e2e8f0', marginLeft: 8, marginBottom: 4 }}>
+                            {item.children.map((ch, cidx) => (
+                              <SmartLink key={`mc-${ch.label}-${cidx}`} item={ch} className="left-drawer-link" style={{ fontSize: '0.85rem', fontWeight: 500 }} onClick={() => { setClickedNavIdx(idx); setMobileMenuOpen(false) }} />
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                  <div className="left-drawer-sec">
+                    <h4>Account &amp; Help</h4>
+                    {user ? (
+                      <>
+                        <Link to="/profile" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>My Account &amp; Orders</Link>
+                        <Link to="/wishlist" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Wishlist ({wishCount})</Link>
+                        {canAccessDashboard && <Link to="/admin" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Dashboard ({user.role})</Link>}
+                        <button type="button" className="left-drawer-link" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0 }} onClick={() => { logout(); setMobileMenuOpen(false); nav('/signup') }}>Sign Out</button>
+                      </>
+                    ) : (
+                      <Link to="/signup" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Sign In / Register</Link>
+                    )}
+                    <Link to="/track-order" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Track Order</Link>
+                    <Link to="/contact" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Contact Us</Link>
+                  </div>
+                </>
+              ) : (
                 <div className="left-drawer-sec">
-                  <h4>Shop by Category</h4>
-                  {allCategories.filter((c) => !c.parentId).map((c) => (
-                    <Link key={c.slug} to={`/products?cat=${c.slug}`} className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>
-                      <span>{c.name}</span>
-                      <span>›</span>
-                    </Link>
-                  ))}
+                  <h4>All Categories</h4>
+                  <Link to="/categories" className="left-drawer-link" style={{ color: '#0046be' }} onClick={() => setMobileMenuOpen(false)}>
+                    <span>Browse All Categories</span>
+                    <span>→</span>
+                  </Link>
+                  {(allCategories || []).filter((c) => !c.parentId).map((c) => {
+                    const subs = (allCategories || []).filter((s) => s.parentId === c.id)
+                    return (
+                      <div key={c.slug}>
+                        <Link to={`/products?cat=${c.slug}`} className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>
+                          <span>{c.name}</span>
+                          <span>›</span>
+                        </Link>
+                        {subs.length > 0 && (
+                          <div style={{ paddingLeft: 14, borderLeft: '2px solid #e2e8f0', marginLeft: 8, marginBottom: 4 }}>
+                            {subs.map((s) => (
+                              <Link key={s.slug} to={`/products?cat=${s.slug}`} className="left-drawer-link" style={{ fontSize: '0.84rem', fontWeight: 500, color: '#475569' }} onClick={() => setMobileMenuOpen(false)}>
+                                <span>{s.name}</span>
+                                <span>›</span>
+                              </Link>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    )
+                  })}
+                  {(!allCategories || allCategories.length === 0) && (
+                    <p style={{ color: '#64748b', fontSize: '0.86rem', padding: '8px 6px' }}>No categories found.</p>
+                  )}
                 </div>
               )}
-              <div className="left-drawer-sec">
-                <h4>Account &amp; Help</h4>
-                {user ? (
-                  <>
-                    <Link to="/profile" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>My Account &amp; Orders</Link>
-                    <Link to="/wishlist" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Wishlist ({wishCount})</Link>
-                    {canAccessDashboard && <Link to="/admin" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Dashboard ({user.role})</Link>}
-                    <button type="button" className="left-drawer-link" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0 }} onClick={() => { logout(); setMobileMenuOpen(false); nav('/signup') }}>Sign Out</button>
-                  </>
-                ) : (
-                  <Link to="/signup" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Sign In / Register</Link>
-                )}
-                <Link to="/track-order" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Track Order</Link>
-                <Link to="/contact" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Contact Us</Link>
-              </div>
             </div>
           </aside>
         </div>
@@ -385,21 +437,6 @@ export default function PublicLayout() {
                 {siteLogoUrl ? <img src={siteLogoUrl} alt={siteTitle} style={{ maxHeight: 34, display: 'block' }} /> : siteLogo}
               </Link>
               <p>{siteDescription}</p>
-
-              {done ? (
-                <p className="ft-thanks">✓ Thanks for subscribing!</p>
-              ) : (
-                <form className="ft-news" onSubmit={(e) => { e.preventDefault(); setDone(true) }}>
-                  <input required type="email" placeholder={newsletterPlaceholder} value={email} onChange={(e) => setEmail(e.target.value)} />
-                  <button>Subscribe</button>
-                </form>
-              )}
-
-              <div className="ft-social">
-                {socials.map(([s, n, url]) => (
-                  <a key={n} href={url || '#!'} aria-label={n} target="_blank" rel="noopener noreferrer">{s}</a>
-                ))}
-              </div>
             </div>
 
             {footerCols.map((c) => (

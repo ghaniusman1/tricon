@@ -47,9 +47,6 @@ function FLink({ label, to }) {
 }
 
 export default function Footer() {
-  const [email, setEmail] = useState('')
-  const [done, setDone] = useState(false)
-
   return (
     <footer className="footer">
       <div className="container">
@@ -67,21 +64,6 @@ export default function Footer() {
         <div className="ft-brand">
           <Link to="/" className="logo">tricon<i>.</i></Link>
           <p>Smarter shopping, better living. Millions of products, great prices and fast, protected delivery to your door.</p>
-
-          {done ? (
-            <p className="ft-thanks">✓ Thanks for subscribing!</p>
-          ) : (
-            <form className="ft-news" onSubmit={(e) => { e.preventDefault(); setDone(true) }}>
-              <input required type="email" placeholder="Your email for deals" value={email} onChange={(e) => setEmail(e.target.value)} />
-              <button>Subscribe</button>
-            </form>
-          )}
-
-          <div className="ft-social">
-            {socials.map(([s, n]) => (
-              <a key={n} href="#!" aria-label={n} onClick={(e) => e.preventDefault()}>{s}</a>
-            ))}
-          </div>
         </div>
 
         {cols.map((c) => (

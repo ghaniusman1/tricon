@@ -1,11 +1,23 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { login, register, getMe, logout as apiLogout, getToken, setToken, clearToken } from '../api/index.js'
+import { login, register, getMe, logout as apiLogout, getToken, clearToken } from '../api/index.js'
 
 const AuthContext = createContext(null)
 export const useAuth = () => {
   const ctx = useContext(AuthContext)
   if (!ctx) throw new Error('useAuth must be used within an AuthProvider')
   return ctx
+}
+
+function getTokenExpiryMs(token) {
+  try {
+    if (!token || typeof token !== 'string') return null
+    const parts = token.split('.')
+    if (parts.length !== 3) return null
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, '+').replace(/_/g, '/')))
+    return typeof payload?.exp === 'number' ? payload.exp * 1000 : null
+  } catch {
+    return null
+  }
 }
 
 export function AuthProvider({ children }) {
@@ -16,6 +28,13 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const token = getToken()
     if (token) {
+      const expMs = getTokenExpiryMs(token)
+      if (expMs !== null && expMs <= Date.now()) {
+        clearToken()
+        setUser(null)
+        setLoading(false)
+        return
+      }
       getMe()
         .then((u) => setUser(u))
         .catch(() => { clearToken(); setUser(null) })
@@ -24,6 +43,24 @@ export function AuthProvider({ children }) {
       setLoading(false)
     }
   }, [])
+
+  // Auto-logout when the JWT session expires (default 1 hour, configurable in Settings)
+  useEffect(() => {
+    if (!user) return
+    const expMs = getTokenExpiryMs(getToken())
+    if (expMs === null) return
+    const remaining = expMs - Date.now()
+    if (remaining <= 0) {
+      apiLogout()
+      setUser(null)
+      return
+    }
+    const timer = setTimeout(() => {
+      apiLogout()
+      setUser(null)
+    }, Math.min(remaining, 2147483647))
+    return () => clearTimeout(timer)
+  }, [user])
 
   const doLogin = async (creds) => {
     const u = await login(creds)

@@ -36,6 +36,17 @@ export const SettingsProvider = ({ children }) => {
     loadSettings()
   }, [loadSettings])
 
+  useEffect(() => {
+    const fav = settings?.['site.favicon_url']?.trim()
+    let link = document.querySelector('link[rel="icon"]')
+    if (!link) {
+      link = document.createElement('link')
+      link.setAttribute('rel', 'icon')
+      document.head.appendChild(link)
+    }
+    link.setAttribute('href', fav || '/vite.svg')
+  }, [settings?.['site.favicon_url']])
+
   const updateSetting = async (key, value, valueType = 'string', description = '') => {
     const res = await http(`/settings/${key}`, {
       method: 'PUT',
