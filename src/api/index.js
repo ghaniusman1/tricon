@@ -3,6 +3,7 @@
 import { mock, mockFail } from './client.js'
 import { categories, products } from '../data/products.js'
 import { coupons, checkCoupon } from '../data/coupons.js'
+import { buildDemoOrder, parseOrderNo } from '../data/orders.js'
 
 // ---------- Catalog ----------
 
@@ -64,6 +65,18 @@ export function placeOrder({ customer, payment, couponCode, items }) {
   const c = couponCode ? checkCoupon(couponCode, subtotal) : null
   const total = Math.max(0, subtotal - (c?.ok ? c.discount : 0))
   return mock({ id: Math.floor(100000 + Math.random() * 900000), total, customer, payment })
+}
+
+/**
+ * GET /orders/track?orderNo=&email=
+ * ->  { id, stage, status, placedAt, eta, carrier, trackingNo, address, payment, items, subtotal, shipping, total, events }
+ * 404 + message when the number and email do not match an order.
+ */
+export function trackOrder(orderNo, email) {
+  const no = parseOrderNo(orderNo)
+  if (!no) return mockFail('Order numbers have 6 digits, for example 482193.')
+  if (!/^\S+@\S+\.\S+$/.test(String(email).trim())) return mockFail('Please enter the email you used at checkout.')
+  return mock(buildDemoOrder(no))
 }
 
 // ---------- Auth ----------

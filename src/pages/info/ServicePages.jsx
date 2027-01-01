@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import InfoLayout from '../../components/InfoLayout.jsx'
 import Accordion from '../../components/Accordion.jsx'
 import InfoForm from '../../components/InfoForm.jsx'
-import Steps from '../../components/Steps.jsx'
 import Sections from '../../components/Sections.jsx'
 
 const FAQ = [
@@ -18,26 +17,6 @@ export const Help = () => (
   <InfoLayout title="Help center" intro="Quick answers to the most common questions.">
     <Accordion items={FAQ} />
     <p className="info-note">Still need help? <Link to="/contact">Contact us</Link></p>
-  </InfoLayout>
-)
-
-const TRACK_STEPS = ['Order placed', 'Packed', 'Shipped', 'Out for delivery', 'Delivered']
-
-export const TrackOrder = () => (
-  <InfoLayout title="Track your order" intro="Enter your order number and the email used at checkout.">
-    <InfoForm
-      button="Track"
-      fields={[
-        { name: 'order', placeholder: 'Order number' },
-        { name: 'email', placeholder: 'Email', type: 'email' },
-      ]}
-      done={(v) => (
-        <div className="track">
-          <p className="info-note">Order <b>#{v.order}</b> — live tracking will appear here once orders are connected to the backend.</p>
-          <Steps steps={TRACK_STEPS} current={2} />
-        </div>
-      )}
-    />
   </InfoLayout>
 )
 

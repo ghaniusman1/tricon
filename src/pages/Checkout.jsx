@@ -26,7 +26,10 @@ export default function Checkout() {
       <h2>✅ Order placed!</h2>
       <p>Order #{done.id} · Thank you, {done.name}.</p>
       <p>Total paid on delivery: <b>{money(done.total)}</b></p>
-      <Link to="/" className="btn-red">Continue shopping</Link>
+      <div style={{ display: 'flex', gap: 10, justifyContent: 'center', flexWrap: 'wrap' }}>
+        <Link to={`/track-order?order=${done.id}`} className="btn-line">Track this order</Link>
+        <Link to="/" className="btn-red">Continue shopping</Link>
+      </div>
     </div>
   )
   if (!items.length) return <div className="container empty"><h2>Nothing to checkout</h2><Link to="/products" className="btn-red">Go shopping</Link></div>
