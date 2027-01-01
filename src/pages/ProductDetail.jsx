@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import SEO from '../components/SEO.jsx'
-import { getProduct, getProductBySlug, getRelatedProducts, getProductReviews, createReview } from '../api/index.js'
+import { getProduct, getProductBySlug, getRelatedProducts, getProductReviews, createReview, uploadReviewImage } from '../api/index.js'
 import { useAsync } from '../hooks.js'
 import { catHref, money, sold } from '../utils/format.js'
 import WishlistHeart from '../components/WishlistHeart.jsx'
@@ -46,14 +46,35 @@ export default function ProductDetail() {
   const [reviewName,   setReviewName]   = useState('')
   const [reviewRating, setReviewRating] = useState(5)
   const [reviewBody,   setReviewBody]   = useState('')
+  const [reviewImageFile, setReviewImageFile] = useState(null)
+  const [reviewImagePreview, setReviewImagePreview] = useState('')
   const [reviewSubmitting, setReviewSubmitting] = useState(false)
   const [reviewStatus, setReviewStatus] = useState(null) // 'success' | 'error'
   const [reviewMsg, setReviewMsg] = useState('')
 
   useEffect(() => {
+    if (user && !reviewName) setReviewName(user.name || user.email || '')
+  }, [user])
+
+  useEffect(() => {
     setImg(0); setColor(null); setSize(null)
     setQty(1); setTab('desc'); setShowStock(false)
   }, [lookup])
+
+  useEffect(() => {
+    if (!p?.id) return
+    try {
+      const prev = JSON.parse(localStorage.getItem('tricon_recently_viewed') || '[]')
+      const clean = Array.isArray(prev) ? prev.filter((x) => x.id !== p.id) : []
+      const entry = {
+        id: p.id, slug: p.slug, title: p.title, image: p.image, price: p.price,
+        oldPrice: p.oldPrice, discount: p.discount, rating: p.rating, sold: p.sold,
+        effectivePrice: p.effectivePrice, effectiveDiscount: p.effectiveDiscount,
+        categoryDiscountPercent: p.categoryDiscountPercent, colors: p.colors,
+      }
+      localStorage.setItem('tricon_recently_viewed', JSON.stringify([entry, ...clean].slice(0, 8)))
+    } catch { /* ignore storage errors */ }
+  }, [p?.id])
 
   // Guard against invalid / missing product lookups (e.g. /product/0 or /p/0)
   if (invalidLookup) {
@@ -84,8 +105,21 @@ export default function ProductDetail() {
   const pickThumb = (n) => { setImg(n); const col = colors[n]; if (col) setColor(col.name) }
   const sz        = sizes.length ? (size || sizes[0]) : '-'
 
-  // Quantity-based tiered pricing + active category discount.
-  const baseUnitPrice = p.effectivePrice > 0 ? p.effectivePrice : p.price
+  // Resolve size/color variant price override, then apply category discount + quantity tiers.
+  const variantPrices = p.variantPrices || []
+  const resolveVariantPrice = () => {
+    if (!variantPrices.length) return p.effectivePrice > 0 ? p.effectivePrice : p.price
+    const s = (sz && sz !== '-' ? sz : '').trim().toLowerCase()
+    const col = (c || '').trim().toLowerCase()
+    const exact = s && col && variantPrices.find((v) => v.size?.trim().toLowerCase() === s && v.color?.trim().toLowerCase() === col && Number(v.price) > 0)
+    const bySize = s && variantPrices.find((v) => v.size?.trim().toLowerCase() === s && !v.color?.trim() && Number(v.price) > 0)
+    const byColor = col && variantPrices.find((v) => !v.size?.trim() && v.color?.trim().toLowerCase() === col && Number(v.price) > 0)
+    const matched = exact || bySize || byColor
+    if (!matched) return p.effectivePrice > 0 ? p.effectivePrice : p.price
+    const catDisc = Number(p.categoryDiscountPercent || 0)
+    return catDisc > 0 ? Math.round(Number(matched.price) * (1 - catDisc / 100) * 100) / 100 : Number(matched.price)
+  }
+  const baseUnitPrice = resolveVariantPrice()
   const unitPriceForQty = (qty) => getUnitPrice(baseUnitPrice, priceTiers, qty)
 
   const deliver   = new Date(Date.now() + 12 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
@@ -99,7 +133,7 @@ export default function ProductDetail() {
     if (available <= 0) return setMsg(`You already have all ${p.stock} available pieces in your cart`)
     // Buy Now replaces the cart with only this product so unrelated items aren't checked out.
     if (go) clear()
-    const added = add(p, { size: sz, color: c, qty: qtyNow })
+    const added = add({ ...p, price: baseUnitPrice }, { size: sz, color: c, qty: qtyNow })
     setQty(1)
     if (added > 0) {
       showSuccess(`Added ${added} × ${p.title} to cart`)
@@ -117,10 +151,23 @@ export default function ProductDetail() {
     if (!reviewBody.trim()) { setReviewStatus('error'); setReviewMsg('Review text is required'); return }
     setReviewSubmitting(true)
     try {
-      await createReview(p.id, { displayName: reviewName.trim(), rating: reviewRating, body: reviewBody.trim() })
-      setReviewStatus('success'); setReviewMsg('Review submitted successfully')
-      setReviewName(''); setReviewRating(5); setReviewBody('')
-      // Refresh reviews and product rating
+      let uploadedUrl = ''
+      if (reviewImageFile) {
+        const up = await uploadReviewImage(p.id, reviewImageFile)
+        uploadedUrl = up?.imageUrl || ''
+      }
+      const res = await createReview(p.id, {
+        displayName: reviewName.trim(),
+        rating: reviewRating,
+        body: reviewBody.trim(),
+        imageUrl: uploadedUrl,
+      })
+      setReviewStatus('success')
+      setReviewMsg(res?.pendingApproval
+        ? 'Thank you! Your review was submitted and is pending admin approval.'
+        : 'Review submitted successfully.')
+      setReviewName(user?.name || ''); setReviewRating(5); setReviewBody('')
+      setReviewImageFile(null); setReviewImagePreview('')
       reviewsState.reload()
     } catch (e) {
       setReviewStatus('error'); setReviewMsg(e.message || 'Failed to submit review')
@@ -142,6 +189,9 @@ export default function ProductDetail() {
       <div className="crumbs">
         <Link to="/">Home</Link> ›{' '}
         <Link to={catHref(p.categorySlug)}>{p.categoryName || p.categorySlug}</Link> ›{' '}
+        {p.brandName && p.brandSlug && p.brandIsActive !== false && (
+          <><Link to={`/brand/${p.brandSlug}`}>{p.brandName}</Link> ›{' '}</>
+        )}
         <span>{p.title.slice(0, 40)}…</span>
       </div>
 
@@ -160,6 +210,12 @@ export default function ProductDetail() {
 
 {/* Info */}
         <div className="pdp-info">
+          {p.brandName && p.brandSlug && p.brandIsActive !== false && (
+            <Link to={`/brand/${p.brandSlug}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, marginBottom: 6, fontSize: '0.84rem', fontWeight: 700, color: '#2563eb', textDecoration: 'none' }}>
+              {p.brandLogoUrl && <img src={p.brandLogoUrl} alt="" style={{ width: 20, height: 20, borderRadius: 4, objectFit: 'cover' }} />}
+              <span>Brand: {p.brandName}</span>
+            </Link>
+          )}
           <h1>{p.title}</h1>
           <div className="meta-row">
             <span className="star">★ {p.rating}</span>
@@ -167,6 +223,7 @@ export default function ProductDetail() {
               {p.reviews.toLocaleString()} reviews
             </a>
             <span>{sold(p.sold)} sold</span>
+            {p.sku && <span>SKU: <b>{p.sku}</b></span>}
           </div>
 
           <div className="price-box">
@@ -300,80 +357,122 @@ export default function ProductDetail() {
 
           {tab === 'reviews' && (
             <div className="reviews">
-              <div className="score">
-                <b>{p.rating}</b>
-                <span className="star">★★★★★</span>
-                <small>{p.reviews.toLocaleString()} reviews</small>
+              <div className="rev-summary-card">
+                <div className="score">
+                  <b>{p.rating || '5.0'}</b>
+                  <span className="star">★★★★★</span>
+                  <small>{p.reviews.toLocaleString()} verified reviews</small>
+                </div>
+                <div className="rev-summary-note">
+                  <h4>Customer Reviews</h4>
+                  <p>Share your honest feedback — no login required. Photos are optional; all reviews are reviewed by our team before publishing.</p>
+                </div>
               </div>
 
-              {/* Review submission form */}
-              {user ? (
-                <form onSubmit={submitReview} className="review-form" noValidate>
-                  <h3>Write a review</h3>
-                  {reviewStatus === 'success' && (
-                    <p className="review-msg success">{reviewMsg}</p>
-                  )}
-                  {reviewStatus === 'error' && (
-                    <p className="review-msg error">{reviewMsg}</p>
-                  )}
-                  <div className="form-row">
-                    <label>Your name</label>
-                    <input
-                      required
-                      value={reviewName}
-                      onChange={(e) => setReviewName(e.target.value)}
-                      defaultValue={user?.name || user?.email || ''}
-                      placeholder="e.g. Alex"
-                    />
-                  </div>
-                  <div className="form-row">
-                    <label>Rating</label>
-                    <div className="star-picker">
-                      {[5,4,3,2,1].map((star) => (
-                        <button
-                          key={star}
-                          type="button"
-                          className={star <= reviewRating ? 'on' : ''}
-                          onClick={() => setReviewRating(star)}
-                          aria-label={`${star} stars`}
-                        >
-                          ★
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <div className="form-row">
-                    <label>Your review</label>
-                    <textarea
-                      required
-                      value={reviewBody}
-                      onChange={(e) => setReviewBody(e.target.value)}
-                      placeholder="Share your experience with this product…"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    className="btn-red"
-                    disabled={reviewSubmitting}
-                  >
-                    {reviewSubmitting ? 'Submitting…' : 'Submit review'}
-                  </button>
-                </form>
-              ) : (
-                <div className="review-login-prompt">
-                  <p>Please <Link to="/signup">sign in</Link> to submit a review.</p>
+              {/* Guest & Customer Review submission form */}
+              <form onSubmit={submitReview} className="review-form" noValidate>
+                <h3>Write a review</h3>
+                {reviewStatus === 'success' && (
+                  <p className="review-msg success">{reviewMsg}</p>
+                )}
+                {reviewStatus === 'error' && (
+                  <p className="review-msg error">{reviewMsg}</p>
+                )}
+                <div className="form-row">
+                  <label>Your name *</label>
+                  <input
+                    required
+                    value={reviewName}
+                    onChange={(e) => setReviewName(e.target.value)}
+                    placeholder="e.g. Alex Johnson"
+                  />
                 </div>
-              )}
+                <div className="form-row">
+                  <label>Rating *</label>
+                  <div className="star-picker">
+                    {[5,4,3,2,1].map((star) => (
+                      <button
+                        key={star}
+                        type="button"
+                        className={star <= reviewRating ? 'on' : ''}
+                        onClick={() => setReviewRating(star)}
+                        aria-label={`${star} stars`}
+                      >
+                        ★
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="form-row">
+                  <label>Your review *</label>
+                  <textarea
+                    required
+                    value={reviewBody}
+                    onChange={(e) => setReviewBody(e.target.value)}
+                    placeholder="Share your experience with this product…"
+                  />
+                </div>
+                <div className="form-row">
+                  <label>Add photo (optional)</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0]
+                        if (!file) return
+                        setReviewImageFile(file)
+                        setReviewImagePreview(URL.createObjectURL(file))
+                        e.target.value = ''
+                      }}
+                    />
+                    {reviewImagePreview && (
+                      <div style={{ position: 'relative', width: 56, height: 56, borderRadius: 8, overflow: 'hidden', border: '1px solid #cbd5e1' }}>
+                        <img src={reviewImagePreview} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                        <button
+                          type="button"
+                          onClick={() => { setReviewImageFile(null); setReviewImagePreview('') }}
+                          style={{ position: 'absolute', top: 2, right: 2, width: 18, height: 18, borderRadius: '50%', border: 0, background: 'rgba(15,23,42,.8)', color: '#fff', fontSize: 10, cursor: 'pointer' }}
+                        >
+                          ✕
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+                <button
+                  type="submit"
+                  className="btn-red"
+                  disabled={reviewSubmitting}
+                >
+                  {reviewSubmitting ? 'Submitting…' : 'Submit review'}
+                </button>
+              </form>
 
               {reviewsState.loading && <p style={{ color: 'var(--muted)' }}>Loading reviews…</p>}
-              {reviews.length === 0 && !reviewsState.loading && <p>No reviews yet.</p>}
-              {reviews.map((r) => (
-                <div className="rev" key={r.id}>
-                  <b>{r.displayName}</b>
-                  <span className="star">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</span>
-                  <p>{r.body}</p>
-                </div>
-              ))}
+              {reviews.length === 0 && !reviewsState.loading && <p className="rev-empty">No approved reviews yet. Be the first to review this product!</p>}
+              <div className="rev-list">
+                {reviews.map((r) => (
+                  <div className="rev" key={r.id}>
+                    <div className="rev-head">
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                        <span className="rev-avatar">{(r.displayName || 'G').charAt(0).toUpperCase()}</span>
+                        <div>
+                          <b>{r.displayName}</b>
+                          <div className="star">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</div>
+                        </div>
+                      </div>
+                      <small style={{ color: '#64748b' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</small>
+                    </div>
+                    <p>{r.body}</p>
+                    {r.imageUrl && (
+                      <a href={r.imageUrl} target="_blank" rel="noopener noreferrer" className="rev-photo-link">
+                        <img src={r.imageUrl} alt="Customer review" className="rev-photo" />
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

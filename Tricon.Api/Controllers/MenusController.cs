@@ -22,7 +22,7 @@ public class MenusController(AppDbContext db) : ControllerBase
         return Ok(m);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] Menu m)
     {
@@ -40,7 +40,7 @@ public class MenusController(AppDbContext db) : ControllerBase
         return Created($"/api/menus/{m.Location}", m);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] Menu m)
     {
@@ -61,7 +61,7 @@ public class MenusController(AppDbContext db) : ControllerBase
         return Ok(existing);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

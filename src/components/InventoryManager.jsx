@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getInventoryOverview, getStockMovements, adjustInventoryStock } from '../api/index.js'
+import { getInventoryOverview, getStockMovements, adjustInventoryStock, bulkAdjustInventory } from '../api/index.js'
 import Button from './Button.jsx'
 import { money } from '../utils/format.js'
 
@@ -10,6 +10,9 @@ export default function InventoryManager({ showSuccess, showError }) {
   const [lowOnly, setLowOnly] = useState(false)
   const [q, setQ] = useState('')
   const [adjusting, setAdjusting] = useState(null) // { product, newQty, movementType, reason }
+  const [selectedIds, setSelectedIds] = useState([])
+  const [bulkQty, setBulkQty] = useState('')
+  const [bulkReason, setBulkReason] = useState('')
   const [saving, setSaving] = useState(false)
 
   const load = async () => {
@@ -115,14 +118,46 @@ export default function InventoryManager({ showSuccess, showError }) {
               <span>Low / Out of stock only</span>
             </label>
           </div>
+          {selectedIds.length > 0 && (
+            <div style={{ padding: '10px 20px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <b>{selectedIds.length} selected</b>
+              <input type="number" min="0" className="admin-input" style={{ width: 120 }} placeholder="New Stock" value={bulkQty} onChange={(e) => setBulkQty(e.target.value)} />
+              <input className="admin-input" style={{ maxWidth: 220 }} placeholder="Reason (e.g. Restock)" value={bulkReason} onChange={(e) => setBulkReason(e.target.value)} />
+              <Button
+                size="sm"
+                variant="primary"
+                onClick={async () => {
+                  const qty = Number(bulkQty)
+                  if (bulkQty === '' || Number.isNaN(qty) || qty < 0) return showError?.('Stock must be 0 or greater')
+                  try {
+                    await bulkAdjustInventory({ items: selectedIds.map((id) => ({ productId: id, newQty: qty })), movementType: 'ManualAdjustment', reason: bulkReason })
+                    showSuccess?.(`Updated stock for ${selectedIds.length} product(s)`)
+                    setSelectedIds([]); setBulkQty(''); setBulkReason('')
+                    load()
+                  } catch (e) { showError?.(e.message || 'Bulk adjust failed') }
+                }}
+              >
+                Apply Bulk Stock
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setSelectedIds([])}>Clear</Button>
+            </div>
+          )}
           <div className="admin-table-wrap">
             <table className="admin-table">
-              <thead><tr><th>Product</th><th>Category</th><th>Unit Price</th><th>Stock</th><th>Stock Value</th><th>Sold</th><th>Status</th><th>Action</th></tr></thead>
+              <thead><tr>
+                <th style={{ width: 32 }}>
+                  <input type="checkbox" checked={data.items.length > 0 && selectedIds.length === data.items.length} onChange={(e) => setSelectedIds(e.target.checked ? data.items.map((x) => x.id) : [])} aria-label="Select all inventory items" />
+                </th>
+                <th>Product</th><th>Category</th><th>Unit Price</th><th>Stock</th><th>Stock Value</th><th>Sold</th><th>Status</th><th>Action</th>
+              </tr></thead>
               <tbody>
                 {data.items.length === 0 ? (
-                  <tr><td colSpan={8} className="admin-empty">No products found.</td></tr>
+                  <tr><td colSpan={9} className="admin-empty">No products found.</td></tr>
                 ) : data.items.map((p) => (
                   <tr key={p.id}>
+                    <td>
+                      <input type="checkbox" checked={selectedIds.includes(p.id)} onChange={(e) => setSelectedIds((prev) => e.target.checked ? [...prev, p.id] : prev.filter((x) => x !== p.id))} aria-label={`Select product ${p.id}`} />
+                    </td>
                     <td>
                       <div><b>{p.title}</b></div>
                       <div style={{ fontSize: '0.76rem', color: '#64748b' }}>ID #{p.id}{p.sku ? ` · SKU: ${p.sku}` : ''}</div>

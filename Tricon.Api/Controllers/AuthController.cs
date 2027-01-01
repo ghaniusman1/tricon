@@ -84,6 +84,51 @@ public class AuthController(
         return Ok(new AuthResponse("", user.FullName, user.Email!, roles.FirstOrDefault() ?? "Customer"));
     }
 
+    // PUT /api/auth/profile — update current user's profile
+    [HttpPut("profile")]
+    [Authorize]
+    public async Task<IActionResult> UpdateProfile([FromBody] UpdateProfileRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.Name))
+            return BadRequest(new { message = "Name is required." });
+
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                     ?? User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
+                     ?? "";
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null) return Unauthorized();
+
+        user.FullName = req.Name.Trim();
+        var res = await userManager.UpdateAsync(user);
+        if (!res.Succeeded) return BadRequest(new { message = res.Errors.First().Description });
+
+        var roles = await userManager.GetRolesAsync(user);
+        return Ok(new AuthResponse("", user.FullName, user.Email!, roles.FirstOrDefault() ?? "Customer"));
+    }
+
+    // POST /api/auth/change-password — change current user's password
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword([FromBody] ChangePasswordRequest req)
+    {
+        if (string.IsNullOrWhiteSpace(req.CurrentPassword) || string.IsNullOrWhiteSpace(req.NewPassword) || req.NewPassword.Length < 6)
+            return BadRequest(new { message = "Current password and a new password (min 6 chars) are required." });
+
+        var userId = User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value
+                     ?? User.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value
+                     ?? "";
+        var user = await userManager.FindByIdAsync(userId);
+        if (user is null) return Unauthorized();
+
+        var res = await userManager.ChangePasswordAsync(user, req.CurrentPassword, req.NewPassword);
+        if (!res.Succeeded) return BadRequest(new { message = res.Errors.First().Description });
+
+        return Ok(new { message = "Password updated successfully." });
+    }
+
+    public record UpdateProfileRequest(string Name);
+    public record ChangePasswordRequest(string CurrentPassword, string NewPassword);
+
     // POST /api/auth/social
     [HttpPost("social")]
     public IActionResult Social(SocialLoginRequest req)

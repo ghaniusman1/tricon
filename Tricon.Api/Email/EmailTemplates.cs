@@ -208,6 +208,53 @@ public static class EmailTemplates
         return new EmailTemplate(subject, html, text);
     }
 
+    public static EmailTemplate ShipmentCreated(
+        int orderId,
+        string? customerName,
+        string carrier,
+        string trackingNumber,
+        string? service,
+        DateTime? estimatedDeliveryAt,
+        string? trackUrl = null)
+    {
+        var safeName = string.IsNullOrWhiteSpace(customerName) ? "there" : WebUtility.HtmlEncode(customerName.Trim());
+        var subject = $"{Brand} Order #{orderId} Shipped — Tracking #{trackingNumber}";
+        var url = string.IsNullOrWhiteSpace(trackUrl) ? "https://tricontraders.com/track-order" : trackUrl!;
+        var est = estimatedDeliveryAt.HasValue ? estimatedDeliveryAt.Value.ToString("MMM dd, yyyy") : "3–7 business days";
+        var details = $@"<p style=""margin:0 0 6px;font-size:.9rem;color:{Dark};""><strong>Carrier:</strong> {WebUtility.HtmlEncode(carrier)} ({WebUtility.HtmlEncode(service ?? "Standard")})</p>
+                         <p style=""margin:0 0 6px;font-size:.9rem;color:{Dark};""><strong>Tracking #:</strong> {WebUtility.HtmlEncode(trackingNumber)}</p>
+                         <p style=""margin:0;font-size:.9rem;color:{Dark};""><strong>Estimated Delivery:</strong> {est}</p>";
+        var html = BuildCardLayout(
+            subject,
+            "Your order is on the way!",
+            $"Hi {safeName}, a shipment for order #{orderId} has been dispatched.",
+            details,
+            "Track Shipment",
+            url,
+            $"{Brand} · US Shipping & Fulfillment");
+        var text = $"Hi {customerName ?? "there"}, Order #{orderId} shipped via {carrier}. Tracking: {trackingNumber}. Est. delivery: {est}. Track: {url}";
+        return new EmailTemplate(subject, html, text);
+    }
+
+    public static EmailTemplate RefundConfirmed(int orderId, string? customerName, decimal amount, string? reason = null)
+    {
+        var safeName = string.IsNullOrWhiteSpace(customerName) ? "there" : WebUtility.HtmlEncode(customerName.Trim());
+        var subject = $"{Brand} Refund Processed for Order #{orderId}";
+        var details = $@"<p style=""margin:0 0 6px;font-size:.9rem;color:{Dark};""><strong>Order #:</strong> #{orderId}</p>
+                         <p style=""margin:0 0 6px;font-size:.9rem;color:{Dark};""><strong>Refund Amount:</strong> ${amount:F2}</p>
+                         {(string.IsNullOrWhiteSpace(reason) ? "" : $@"<p style=""margin:0;font-size:.9rem;color:{Dark};""><strong>Reason:</strong> {WebUtility.HtmlEncode(reason)}</p>")}";
+        var html = BuildCardLayout(
+            subject,
+            "Refund Confirmation",
+            $"Hi {safeName}, a refund of ${amount:F2} has been processed for order #{orderId}. Please allow 3–7 business days for funds to appear.",
+            details,
+            "View Orders",
+            "https://tricontraders.com/profile",
+            $"{Brand} · Customer Support");
+        var text = $"Hi {customerName ?? "there"}, a refund of ${amount:F2} was processed for Order #{orderId}.";
+        return new EmailTemplate(subject, html, text);
+    }
+
     public static EmailTemplate SupportReceived(
         int submissionId,
         string type,

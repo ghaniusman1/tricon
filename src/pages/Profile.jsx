@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
-import { getMyOrders, getOrder } from '../api/index.js'
+import { getMyOrders, getOrder, updateProfile, changePassword } from '../api/index.js'
 import { money } from '../utils/format.js'
 
 export default function Profile() {
@@ -9,6 +9,17 @@ export default function Profile() {
   const [orders, setOrders] = useState([])
   const [loading, setLoading] = useState(true)
   const [err, setErr] = useState('')
+  const [section, setSection] = useState('orders') // 'orders' | 'account'
+  const [fullName, setFullName] = useState(user?.name || '')
+  const [profMsg, setProfMsg] = useState('')
+  const [curPass, setCurPass] = useState('')
+  const [newPass, setNewPass] = useState('')
+  const [passMsg, setPassMsg] = useState('')
+  const [passErr, setPassErr] = useState('')
+
+  useEffect(() => {
+    if (user?.name) setFullName(user.name)
+  }, [user?.name])
 
   useEffect(() => {
     if (!isAuthenticated) return
@@ -42,7 +53,10 @@ export default function Profile() {
             </span>
           </div>
           <nav className="profile-nav">
-            <Link to="/profile" className="active">Orders</Link>
+            <button type="button" className={section === 'orders' ? 'active' : ''} style={{ textAlign: 'left', background: section === 'orders' ? '#eef3fd' : 'none', border: 0, padding: '8px 12px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }} onClick={() => setSection('orders')}>My Orders ({orders.length})</button>
+            <button type="button" className={section === 'account' ? 'active' : ''} style={{ textAlign: 'left', background: section === 'account' ? '#eef3fd' : 'none', border: 0, padding: '8px 12px', borderRadius: 8, fontWeight: 600, cursor: 'pointer' }} onClick={() => setSection('account')}>Account &amp; Password</button>
+            <Link to="/wishlist">My Wishlist</Link>
+            <Link to="/track-order">Track Order</Link>
             <button type="button" className="logout-btn" onClick={() => { logout(); }} aria-label="Sign out">
               Sign out
             </button>
@@ -50,7 +64,52 @@ export default function Profile() {
         </aside>
 
         <main className="profile-main">
-          <h1>My Orders</h1>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 20 }}>
+            <div className="admin-card" style={{ padding: 14 }}><small style={{ color: '#64748b' }}>Total Orders</small><div style={{ fontSize: '1.35rem', fontWeight: 700 }}>{orders.length}</div></div>
+            <div className="admin-card" style={{ padding: 14 }}><small style={{ color: '#059669' }}>Total Spent</small><div style={{ fontSize: '1.35rem', fontWeight: 700, color: '#059669' }}>{money(orders.filter((o) => o.status !== 'Cancelled').reduce((s, o) => s + (Number(o.total) || 0), 0))}</div></div>
+            <div className="admin-card" style={{ padding: 14 }}><small style={{ color: '#2563eb' }}>Account Status</small><div style={{ fontSize: '1.1rem', fontWeight: 700, color: '#2563eb' }}>Verified</div></div>
+          </div>
+
+          {section === 'account' ? (
+            <div style={{ display: 'grid', gap: 18, maxWidth: 520 }}>
+              <form
+                className="admin-card"
+                style={{ padding: 20, display: 'grid', gap: 12 }}
+                onSubmit={async (e) => {
+                  e.preventDefault(); setProfMsg('')
+                  try { await updateProfile({ name: fullName }); setProfMsg('Profile updated! Refresh to see changes.') }
+                  catch (ex) { setProfMsg(ex.message || 'Failed to update') }
+                }}
+              >
+                <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Personal Information</h2>
+                <label style={{ fontSize: '0.86rem', fontWeight: 600 }}>Full Name</label>
+                <input className="admin-input" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
+                <label style={{ fontSize: '0.86rem', fontWeight: 600 }}>Email Address</label>
+                <input className="admin-input" value={user?.email || ''} disabled style={{ background: '#f8fafc' }} />
+                {profMsg && <small style={{ color: '#059669', fontWeight: 600 }}>{profMsg}</small>}
+                <button type="submit" className="btn-red" style={{ justifySelf: 'start' }}>Save Profile</button>
+              </form>
+
+              <form
+                className="admin-card"
+                style={{ padding: 20, display: 'grid', gap: 12 }}
+                onSubmit={async (e) => {
+                  e.preventDefault(); setPassMsg(''); setPassErr('')
+                  try { await changePassword({ currentPassword: curPass, newPassword: newPass }); setPassMsg('Password changed successfully.'); setCurPass(''); setNewPass('') }
+                  catch (ex) { setPassErr(ex.message || 'Failed to change password') }
+                }}
+              >
+                <h2 style={{ margin: 0, fontSize: '1.15rem' }}>Change Password</h2>
+                <input type="password" className="admin-input" placeholder="Current password" value={curPass} onChange={(e) => setCurPass(e.target.value)} required />
+                <input type="password" className="admin-input" placeholder="New password (min 6 chars)" value={newPass} onChange={(e) => setNewPass(e.target.value)} required minLength={6} />
+                {passErr && <small style={{ color: '#dc2626', fontWeight: 600 }}>{passErr}</small>}
+                {passMsg && <small style={{ color: '#059669', fontWeight: 600 }}>{passMsg}</small>}
+                <button type="submit" className="btn-red" style={{ justifySelf: 'start' }}>Update Password</button>
+              </form>
+            </div>
+          ) : (
+            <>
+              <h1>My Orders</h1>
           {loading && <p>Loading orders…</p>}
           {err && <p className="err">{err}</p>}
           {!loading && orders.length === 0 && (
@@ -82,6 +141,8 @@ export default function Profile() {
                 ))}
               </tbody>
             </table>
+          )}
+            </>
           )}
         </main>
       </div>
@@ -175,10 +236,26 @@ export function ProfileOrder() {
             </section>
 
             <section className="order-detail-card">
-              <h3>Shipping Address</h3>
+              <h3>Shipping Address &amp; Tracking</h3>
               <p>{order.customerName}</p>
               <p>{order.customerEmail}</p>
               <p>{order.shippingAddress || 'No address provided'}</p>
+              {(order.carrier || order.trackingNumber) && (
+                <p style={{ marginTop: 8 }}>
+                  <b>Tracking:</b> {order.carrier || 'Carrier'} {order.trackingNumber ? `#${order.trackingNumber}` : ''}
+                </p>
+              )}
+              {order.shipments?.length > 0 && (
+                <div style={{ marginTop: 10, display: 'grid', gap: 6 }}>
+                  {order.shipments.map((s) => (
+                    <div key={s.id} style={{ padding: 8, borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.84rem' }}>
+                      <b>{s.carrier}</b> ({s.service}) · <span>{s.status}</span>
+                      {s.trackingNumber && <div>Tracking: <code>{s.trackingNumber}</code></div>}
+                      {s.estimatedDeliveryAt && <div style={{ color: '#64748b' }}>Est. Delivery: {new Date(s.estimatedDeliveryAt).toLocaleDateString()}</div>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </section>
 
             <section className="order-detail-card">

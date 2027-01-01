@@ -76,7 +76,7 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
 
                 var catDiscountPct = PriceCalculationService.GetBestCategoryDiscount(
                     allCategories.Where(c => slugSet.Contains(c.Slug)));
-                var unitPrice = PriceCalculationService.GetEffectiveUnitPrice(product, line.Qty, catDiscountPct);
+                var unitPrice = PriceCalculationService.GetEffectiveUnitPrice(product, line.Qty, catDiscountPct, line.Size, line.Color);
                 subtotal += unitPrice * line.Qty;
 
                 // Atomic conditional deduction: only succeeds if stock is still sufficient.
@@ -161,17 +161,19 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
                 appliedCouponCode = coupon.Code;
             }
 
-            // Calculate shipping from settings (free above threshold or coupon FreeShipping; configurable flat rate).
+            // Calculate shipping from settings + US state-based shipping zones.
             var settingRows = await db.AppSettings
-                .Where(s => s.Key == "shipping.free_threshold" || s.Key == "shipping.flat_rate" || s.Key == "tax.enabled" || s.Key == "tax.rate")
+                .Where(s => s.Key == "shipping.free_threshold" || s.Key == "shipping.flat_rate" || s.Key == "shipping.zones_json" || s.Key == "tax.enabled" || s.Key == "tax.rate")
                 .ToDictionaryAsync(s => s.Key, s => s.Value);
 
             decimal freeThreshold = settingRows.TryGetValue("shipping.free_threshold", out var ftVal) && decimal.TryParse(ftVal, out var ft) ? ft : 0m;
             decimal flatRate = settingRows.TryGetValue("shipping.flat_rate", out var frVal) && decimal.TryParse(frVal, out var fr) ? fr : 5.99m;
+            settingRows.TryGetValue("shipping.zones_json", out var zonesJson);
             bool taxEnabled = settingRows.TryGetValue("tax.enabled", out var teVal) && string.Equals(teVal, "true", StringComparison.OrdinalIgnoreCase);
             decimal taxRate = taxEnabled && settingRows.TryGetValue("tax.rate", out var trVal) && decimal.TryParse(trVal, out var tr) ? Math.Clamp(tr, 0m, 100m) : 0m;
 
-            decimal shippingCost = (couponFreeShipping || subtotal >= freeThreshold) ? 0m : flatRate;
+            var (zoneShipping, _, _) = ResolveShipping(req.Customer.State, subtotal, flatRate, freeThreshold, zonesJson);
+            decimal shippingCost = couponFreeShipping ? 0m : zoneShipping;
             decimal taxableAmount = Math.Max(0m, subtotal - discount);
             decimal taxAmount = taxRate > 0 ? Math.Round(taxableAmount * (taxRate / 100m), 2) : 0m;
             var total = Math.Max(0, Math.Round(taxableAmount + shippingCost + taxAmount, 2));
@@ -272,6 +274,7 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
         var normalized = email.Trim().ToLowerInvariant();
         var order = await db.Orders
             .Include(o => o.Timeline)
+            .Include(o => o.Shipments)
             .AsNoTracking()
             .FirstOrDefaultAsync(o => o.Id == orderId && o.CustomerEmail.ToLower() == normalized);
 
@@ -284,10 +287,16 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
             .Select(t => new { t.EventType, t.Description, t.CreatedAt })
             .ToList();
 
+        var shipments = order.Shipments
+            .OrderByDescending(s => s.CreatedAt)
+            .Select(s => new { s.Id, s.Carrier, s.Service, s.TrackingNumber, s.Status, s.ShippedAt, s.EstimatedDeliveryAt, s.DeliveredAt })
+            .ToList();
+
         return Ok(new
         {
             order.Id,
             order.Status,
+            order.FulfillmentStatus,
             order.PaymentStatus,
             order.Total,
             order.Carrier,
@@ -296,6 +305,7 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
             order.DeliveredAt,
             order.CreatedAt,
             timeline,
+            shipments,
         });
     }
 
@@ -343,6 +353,7 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
 
         var order = await db.Orders
             .Include(o => o.Items).ThenInclude(i => i.Product)
+            .Include(o => o.Shipments)
             .FirstOrDefaultAsync(o => o.Id == id);
 
         if (order is null) return NotFound(new { message = "Order not found." });
@@ -379,7 +390,40 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
             order.Discount,
             order.ShippingCost,
             order.Total,
-            items
+            items,
+            order.FulfillmentStatus,
+            order.Carrier,
+            order.TrackingNumber,
+            order.ShippedAt,
+            order.DeliveredAt,
+            order.Shipments.OrderByDescending(s => s.CreatedAt).Select(s => new OrderShipmentSummary(s.Id, s.Carrier, s.Service, s.TrackingNumber, s.Status, s.ShippedAt, s.EstimatedDeliveryAt, s.DeliveredAt)).ToList()
         ));
+    }
+
+    public record ShippingZoneDto(string Name, List<string>? States, decimal FlatRate, decimal FreeThreshold, bool IsFree);
+
+    public static (decimal Cost, string ZoneName, bool IsFreeZone) ResolveShipping(
+        string? state, decimal subtotal, decimal defaultFlatRate, decimal defaultFreeThreshold, string? zonesJson)
+    {
+        if (!string.IsNullOrWhiteSpace(state) && !string.IsNullOrWhiteSpace(zonesJson))
+        {
+            try
+            {
+                var zones = System.Text.Json.JsonSerializer.Deserialize<List<ShippingZoneDto>>(
+                    zonesJson, new System.Text.Json.JsonSerializerOptions { PropertyNameCaseInsensitive = true }) ?? [];
+                var st = state.Trim();
+                var match = zones.FirstOrDefault(z => z.States != null && z.States.Any(s => string.Equals(s.Trim(), st, StringComparison.OrdinalIgnoreCase)));
+                if (match is not null)
+                {
+                    if (match.IsFree || (match.FreeThreshold > 0 && subtotal >= match.FreeThreshold))
+                        return (0m, match.Name, true);
+                    return (match.FlatRate, match.Name, false);
+                }
+            }
+            catch { /* fallback to global shipping settings */ }
+        }
+
+        var cost = (defaultFreeThreshold <= 0m || subtotal >= defaultFreeThreshold) ? 0m : defaultFlatRate;
+        return (cost, "Standard US Shipping", cost == 0m);
     }
 }

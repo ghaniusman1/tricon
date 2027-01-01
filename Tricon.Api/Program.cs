@@ -124,6 +124,28 @@ if (app.Environment.IsDevelopment())
         opt.RoutePrefix = "swagger";
     });
 }
+else
+{
+    app.UseExceptionHandler(errApp =>
+    {
+        errApp.Run(async ctx =>
+        {
+            ctx.Response.StatusCode = 500;
+            ctx.Response.ContentType = "application/json";
+            await ctx.Response.WriteAsJsonAsync(new { message = "An unexpected server error occurred. Please try again." });
+        });
+    });
+}
+
+// Security headers
+app.Use(async (ctx, next) =>
+{
+    ctx.Response.Headers["X-Content-Type-Options"] = "nosniff";
+    ctx.Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+    ctx.Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
+    ctx.Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()";
+    await next();
+});
 
 // ── Migrate then seed (non-fatal: logs error but doesn't crash the app) ─────
 using (var scope = app.Services.CreateScope())

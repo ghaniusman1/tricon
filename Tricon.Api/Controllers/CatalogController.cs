@@ -12,7 +12,7 @@ namespace Tricon.Api.Controllers;
 
 [ApiController]
 [Route("api")]
-public class CatalogController(AppDbContext db) : ControllerBase
+public class CatalogController(AppDbContext db, IImageStorageService storage) : ControllerBase
 {
     // GET /api/banners
     [HttpGet("banners")]
@@ -36,24 +36,38 @@ public class CatalogController(AppDbContext db) : ControllerBase
         return Ok(cats.Select(ProductMapper.CategoryToDto));
     }
 
-    // GET /api/products?q=&category=&sort=&deal=&free=&page=&pageSize=
+    // GET /api/products?q=&category=&sort=&deal=&free=&minPrice=&maxPrice=&inStock=&minRating=&page=&pageSize=
     [HttpGet("products")]
     public async Task<IActionResult> GetProducts(
-        [FromQuery] string? q,
-        [FromQuery] string? category,
-        [FromQuery] string? sort,
-        [FromQuery] bool    deal  = false,
-        [FromQuery] bool    free  = false,
-        [FromQuery] int     page  = 1,
-        [FromQuery] int     pageSize = 20)
+        [FromQuery] string?  q         = null,
+        [FromQuery] string?  category  = null,
+        [FromQuery] string?  sort      = null,
+        [FromQuery] bool     deal      = false,
+        [FromQuery] bool     free      = false,
+        [FromQuery] decimal? minPrice  = null,
+        [FromQuery] decimal? maxPrice  = null,
+        [FromQuery] bool     inStock   = false,
+        [FromQuery] double?  minRating = null,
+        [FromQuery] int      page      = 1,
+        [FromQuery] int      pageSize  = 20,
+        [FromQuery] string?  brand     = null)
     {
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 1;
         if (pageSize > 100) pageSize = 100;
 
         var query = db.Products
+            .Include(p => p.Brand)
             .Include(p => p.ProductCategories).ThenInclude(pc => pc.Category)
             .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(brand))
+        {
+            var b = brand.Trim();
+            query = query.Where(p =>
+                p.Brand != null && !p.Brand.IsDeleted && p.Brand.IsActive &&
+                (p.Brand.Slug == b || p.BrandId.ToString() == b));
+        }
 
         if (!string.IsNullOrWhiteSpace(category))
             query = query.Where(p =>
@@ -61,13 +75,28 @@ public class CatalogController(AppDbContext db) : ControllerBase
                 p.ProductCategories.Any(pc => pc.Category.Slug == category));
 
         if (!string.IsNullOrWhiteSpace(q))
-            query = query.Where(p => p.Title.Contains(q));
+            query = query.Where(p =>
+                p.Title.Contains(q) ||
+                p.Description.Contains(q) ||
+                (p.Sku != null && p.Sku.Contains(q)));
 
         if (deal)
             query = query.Where(p => p.Discount >= 50);
 
         if (free)
             query = query.Where(p => p.FreeShipping);
+
+        if (minPrice.HasValue)
+            query = query.Where(p => p.Price >= minPrice.Value);
+
+        if (maxPrice.HasValue)
+            query = query.Where(p => p.Price <= maxPrice.Value);
+
+        if (inStock)
+            query = query.Where(p => p.Stock > 0);
+
+        if (minRating.HasValue)
+            query = query.Where(p => p.Rating >= minRating.Value);
 
         query = sort switch
         {
@@ -100,6 +129,7 @@ public class CatalogController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> GetProduct(int id)
     {
         var p = await db.Products
+            .Include(x => x.Brand)
             .Include(x => x.ProductCategories).ThenInclude(pc => pc.Category)
             .FirstOrDefaultAsync(x => x.Id == id);
         if (p is null) return NotFound(new { message = "Product not found." });
@@ -129,6 +159,7 @@ public class CatalogController(AppDbContext db) : ControllerBase
     public async Task<IActionResult> GetProductBySlug(string slug)
     {
         var p = await db.Products
+            .Include(x => x.Brand)
             .Include(x => x.ProductCategories).ThenInclude(pc => pc.Category)
             .FirstOrDefaultAsync(p => p.Slug == slug);
         if (p is null) return NotFound(new { message = "Product not found." });
@@ -159,6 +190,7 @@ public class CatalogController(AppDbContext db) : ControllerBase
         if (p is null) return Ok(Array.Empty<ProductDto>());
 
         var same = await db.Products
+            .Include(x => x.Brand)
             .Where(x => x.CategorySlug == p.CategorySlug && x.Id != id)
             .Take(limit)
             .ToListAsync();
@@ -177,31 +209,52 @@ public class CatalogController(AppDbContext db) : ControllerBase
         return Ok(same.Concat(other).Select(ProductMapper.ToDto));
     }
 
-    // GET /api/products/{id}/reviews
+    // GET /api/products/{id}/reviews (only approved reviews)
     [HttpGet("products/{id:int}/reviews")]
     public async Task<IActionResult> GetReviews(int id)
     {
         var reviews = await db.ProductReviews
-            .Where(r => r.ProductId == id)
+            .Where(r => r.ProductId == id && r.IsApproved)
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new ReviewDto(
                 r.Id,
                 r.DisplayName ?? string.Empty,
                 r.Rating,
                 r.Body ?? string.Empty,
-                r.CreatedAt))
+                r.CreatedAt,
+                r.ImageUrl ?? string.Empty))
             .ToListAsync();
 
         return Ok(reviews);
     }
 
-    // POST /api/products/{id}/reviews  — submit a product review (authenticated customers only)
+    // POST /api/products/{id}/reviews/image — optional review photo upload (guest or logged-in)
+    [HttpPost("products/{id:int}/reviews/image")]
+    [AllowAnonymous]
+    public async Task<IActionResult> UploadReviewImage(int id, [FromForm] IFormFile file)
+    {
+        var product = await db.Products.FindAsync(id);
+        if (product is null) return NotFound(new { message = "Product not found." });
+        if (file is null || file.Length == 0) return BadRequest(new { message = "No image provided." });
+        try
+        {
+            var (publicUrl, _) = await storage.UploadAsync(file, HttpContext.RequestAborted);
+            return Ok(new { imageUrl = publicUrl });
+        }
+        catch (ImageStorageException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
+    }
+
+    // POST /api/products/{id}/reviews — submit a product review (guest or logged-in; requires admin approval)
     [HttpPost("products/{id:int}/reviews")]
-    [Authorize]
+    [AllowAnonymous]
     public async Task<IActionResult> AddReview(int id, [FromBody] AddReviewRequest req)
     {
-        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier)
-                     ?? User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub);
+        var userId = User.Identity?.IsAuthenticated == true
+            ? (User.FindFirstValue(ClaimTypes.NameIdentifier) ?? User.FindFirstValue(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub))
+            : null;
 
         var product = await db.Products.FindAsync(id);
         if (product is null) return NotFound(new { message = "Product not found." });
@@ -215,12 +268,15 @@ public class CatalogController(AppDbContext db) : ControllerBase
         if (string.IsNullOrWhiteSpace(req.Body))
             return BadRequest(new { message = "Review body is required." });
 
-        // Prevent duplicate reviews from the same customer for the same product.
-        var existing = await db.ProductReviews
-            .FirstOrDefaultAsync(r => r.ProductId == id && r.UserId == userId);
-        if (existing is not null)
-            return BadRequest(new { message = "You have already reviewed this product." });
+        if (!string.IsNullOrEmpty(userId))
+        {
+            var existing = await db.ProductReviews
+                .FirstOrDefaultAsync(r => r.ProductId == id && r.UserId == userId);
+            if (existing is not null)
+                return BadRequest(new { message = "You have already reviewed this product." });
+        }
 
+        var isAdmin = User.IsInRole("Admin");
         var review = new ProductReview
         {
             ProductId   = id,
@@ -228,24 +284,81 @@ public class CatalogController(AppDbContext db) : ControllerBase
             DisplayName = req.DisplayName.Trim(),
             Rating      = req.Rating,
             Body        = req.Body.Trim(),
+            ImageUrl    = (req.ImageUrl ?? string.Empty).Trim(),
+            IsApproved  = isAdmin,
             CreatedAt   = DateTime.UtcNow,
         };
         db.ProductReviews.Add(review);
         await db.SaveChangesAsync();
 
-        // Recompute the aggregate rating/review count including the newly saved review.
-        var stats = await db.ProductReviews
-            .Where(r => r.ProductId == id)
-            .GroupBy(r => r.ProductId)
-            .Select(g => new { Rating = g.Average(r => r.Rating), Count = g.Count() })
-            .FirstOrDefaultAsync();
+        if (review.IsApproved)
+        {
+            var stats = await db.ProductReviews
+                .Where(r => r.ProductId == id && r.IsApproved)
+                .GroupBy(r => r.ProductId)
+                .Select(g => new { Rating = g.Average(r => r.Rating), Count = g.Count() })
+                .FirstOrDefaultAsync();
+            product.Rating = Math.Round(stats?.Rating ?? 0, 2);
+            product.Reviews = stats?.Count ?? 0;
+            await db.SaveChangesAsync();
+        }
 
-        product.Rating = Math.Round(stats?.Rating ?? 0, 2);
-        product.Reviews = stats?.Count ?? 0;
+        return CreatedAtAction(nameof(GetReviews), new { id }, new
+        {
+            review.Id,
+            review.DisplayName,
+            review.Rating,
+            review.Body,
+            review.CreatedAt,
+            review.ImageUrl,
+            review.IsApproved,
+            pendingApproval = !review.IsApproved,
+        });
+    }
 
-        await db.SaveChangesAsync();
-        return CreatedAtAction(nameof(GetReviews), new { id }, new ReviewDto(review.Id, review.DisplayName, review.Rating, review.Body, review.CreatedAt));
+    // GET /api/shipping/calculate?state=CA&subtotal=25
+    [HttpGet("shipping/calculate")]
+    public async Task<IActionResult> CalculateShipping([FromQuery] string? state, [FromQuery] decimal subtotal = 0)
+    {
+        var settingRows = await db.AppSettings
+            .Where(s => s.Key == "shipping.free_threshold" || s.Key == "shipping.flat_rate" || s.Key == "shipping.zones_json")
+            .ToDictionaryAsync(s => s.Key, s => s.Value);
+
+        decimal freeThreshold = settingRows.TryGetValue("shipping.free_threshold", out var ftVal) && decimal.TryParse(ftVal, out var ft) ? ft : 10m;
+        decimal flatRate = settingRows.TryGetValue("shipping.flat_rate", out var frVal) && decimal.TryParse(frVal, out var fr) ? fr : 5.99m;
+        settingRows.TryGetValue("shipping.zones_json", out var zonesJson);
+
+        var (cost, zoneName, isFreeZone) = OrdersController.ResolveShipping(state, subtotal, flatRate, freeThreshold, zonesJson);
+        return Ok(new { shippingCost = cost, zoneName, isFreeZone, freeThreshold, flatRate });
+    }
+
+    // GET /sitemap.xml
+    [HttpGet("/sitemap.xml")]
+    [Produces("application/xml")]
+    public async Task<IActionResult> Sitemap()
+    {
+        var baseUrl = $"{Request.Scheme}://{Request.Host}";
+        var urls = new List<string>
+        {
+            "/", "/products", "/categories", "/about", "/contact", "/help", "/track-order", "/returns", "/privacy", "/terms"
+        };
+        var cats = await db.Categories.Select(c => c.Slug).ToListAsync();
+        urls.AddRange(cats.Select(s => $"/products?cat={Uri.EscapeDataString(s)}"));
+        var brands = await db.Brands.Where(b => !b.IsDeleted && b.IsActive).Select(b => b.Slug).ToListAsync();
+        urls.AddRange(brands.Select(s => $"/brand/{Uri.EscapeDataString(s)}"));
+        var prods = await db.Products.Select(p => new { p.Id, p.Slug }).ToListAsync();
+        urls.AddRange(prods.Select(p => $"/p/{Uri.EscapeDataString(string.IsNullOrWhiteSpace(p.Slug) ? p.Id.ToString() : p.Slug)}"));
+        var pages = await db.CmsPages.Where(pg => pg.IsPublished).Select(pg => pg.Slug).ToListAsync();
+        urls.AddRange(pages.Select(s => $"/page/{Uri.EscapeDataString(s)}"));
+
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine(@"<?xml version=""1.0"" encoding=""UTF-8""?>");
+        sb.AppendLine(@"<urlset xmlns=""http://www.sitemaps.org/schemas/sitemap/0.9"">");
+        foreach (var u in urls.Distinct())
+            sb.AppendLine($"  <url><loc>{System.Security.SecurityElement.Escape(baseUrl + u)}</loc></url>");
+        sb.AppendLine("</urlset>");
+        return Content(sb.ToString(), "application/xml");
     }
 }
 
-public record AddReviewRequest(string DisplayName, int Rating, string Body);
+public record AddReviewRequest(string DisplayName, int Rating, string Body, string? ImageUrl = null);

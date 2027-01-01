@@ -22,5 +22,10 @@ public class ProductReview
     [Required, MaxLength(1000)]
     public string Body { get; set; } = string.Empty;
 
+    [MaxLength(500)]
+    public string ImageUrl { get; set; } = string.Empty;
+
+    public bool IsApproved { get; set; } = false;
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

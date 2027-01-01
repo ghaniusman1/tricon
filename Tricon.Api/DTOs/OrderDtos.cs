@@ -22,7 +22,9 @@ public record CustomerInfo(
     [Required] string Address,
     string? City,
     string? Country,
-    string? Email
+    string? Email,
+    string? State = null,
+    string? Zip = null
 );
 
 public record PaymentInfo(
@@ -59,6 +61,17 @@ public record OrderDetailItemResponse(
     decimal Subtotal
 );
 
+public record OrderShipmentSummary(
+    int Id,
+    string Carrier,
+    string Service,
+    string TrackingNumber,
+    string Status,
+    DateTime? ShippedAt,
+    DateTime? EstimatedDeliveryAt,
+    DateTime? DeliveredAt
+);
+
 public record OrderDetailResponse(
     int     Id,
     string  Status,
@@ -74,7 +87,13 @@ public record OrderDetailResponse(
     decimal Discount,
     decimal ShippingCost,
     decimal Total,
-    List<OrderDetailItemResponse> Items
+    List<OrderDetailItemResponse> Items,
+    string? FulfillmentStatus = null,
+    string? Carrier = null,
+    string? TrackingNumber = null,
+    DateTime? ShippedAt = null,
+    DateTime? DeliveredAt = null,
+    List<OrderShipmentSummary>? Shipments = null
 );
 
 public record CouponDto(

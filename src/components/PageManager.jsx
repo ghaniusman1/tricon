@@ -45,6 +45,66 @@ function parseBlocks(json) {
   }
 }
 
+const PAGE_TEMPLATES = [
+  {
+    id: 'blank',
+    name: 'Blank Page',
+    title: '',
+    metaDescription: '',
+    blocks: [
+      { type: 'heading', props: { level: 'h2', text: 'Section Heading', align: 'left' } },
+      { type: 'paragraph', props: { text: 'Start writing your page content here…', align: 'left' } },
+    ],
+  },
+  {
+    id: 'about',
+    name: 'About Us',
+    title: 'About Our Store',
+    metaDescription: 'Learn about our mission, quality promise, and US customer support.',
+    blocks: [
+      { type: 'heading', props: { level: 'h1', text: 'Built for Everyday Value', align: 'left' } },
+      { type: 'paragraph', props: { text: 'We partner directly with trusted suppliers to bring quality products across the United States with fast shipping and 30-day returns.', align: 'left' } },
+      { type: 'callout', props: { title: 'Buyer Protection', text: 'Every order is covered by our 100% money-back guarantee.', tone: 'info' } },
+      { type: 'button', props: { label: 'Explore Products', url: '/products', style: 'primary', align: 'left' } },
+    ],
+  },
+  {
+    id: 'faq',
+    name: 'FAQ / Help',
+    title: 'Frequently Asked Questions',
+    metaDescription: 'Answers to common questions about shipping, returns, and payments.',
+    blocks: [
+      { type: 'heading', props: { level: 'h1', text: 'Frequently Asked Questions', align: 'left' } },
+      { type: 'heading', props: { level: 'h3', text: 'How long does US shipping take?', align: 'left' } },
+      { type: 'paragraph', props: { text: 'Standard US delivery takes 3–7 business days depending on your state.', align: 'left' } },
+      { type: 'heading', props: { level: 'h3', text: 'What is your return policy?', align: 'left' } },
+      { type: 'paragraph', props: { text: 'You can return eligible items within 30 days of delivery for a full refund.', align: 'left' } },
+    ],
+  },
+  {
+    id: 'policy',
+    name: 'Shipping & Returns Policy',
+    title: 'Shipping & Returns Policy',
+    metaDescription: 'US shipping zones, rates, processing times, and easy 30-day returns.',
+    blocks: [
+      { type: 'heading', props: { level: 'h1', text: 'Shipping & Returns Policy', align: 'left' } },
+      { type: 'list', props: { ordered: false, items: 'Orders ship within 1–2 business days\nFree shipping available on qualifying orders & zones\n30-day hassle-free returns' } },
+      { type: 'button', props: { label: 'Track Your Order', url: '/track-order', style: 'outline', align: 'left' } },
+    ],
+  },
+  {
+    id: 'promo',
+    name: 'Seasonal Promo Landing',
+    title: 'Special Deals & Offers',
+    metaDescription: 'Save big on featured deals and limited-time offers.',
+    blocks: [
+      { type: 'heading', props: { level: 'h1', text: 'Limited-Time Seasonal Sale', align: 'center' } },
+      { type: 'paragraph', props: { text: 'Shop curated discounts across electronics, home, and fashion while supplies last.', align: 'center' } },
+      { type: 'button', props: { label: 'Shop SuperDeals', url: '/products?deal=1', style: 'primary', align: 'center' } },
+    ],
+  },
+]
+
 export default function PageManager({
   pages = [],
   onCreate,
@@ -59,17 +119,15 @@ export default function PageManager({
   const [slugTouched, setSlugTouched] = useState(false)
   const [saving, setSaving] = useState(false)
 
-  const startNew = () => {
+  const startNew = (tplId = 'blank') => {
+    const tpl = PAGE_TEMPLATES.find((t) => t.id === tplId) || PAGE_TEMPLATES[0]
     setSlugTouched(false)
     setEditing({
-      title: '',
-      slug: '',
-      metaDescription: '',
+      title: tpl.title,
+      slug: tpl.title ? slugify(tpl.title) : '',
+      metaDescription: tpl.metaDescription,
       isPublished: true,
-      blocks: [
-        { type: 'heading', props: { level: 'h2', text: 'Section Heading', align: 'left' } },
-        { type: 'paragraph', props: { text: 'Start writing your page content here…', align: 'left' } },
-      ],
+      blocks: tpl.blocks.map((b) => ({ ...b, props: { ...b.props } })),
     })
   }
 
@@ -213,6 +271,23 @@ export default function PageManager({
         <div className="wp-page-editor-grid">
           {/* Main block canvas */}
           <div className="admin-card wp-blocks-canvas">
+            {!editing.id && (
+              <div className="wp-field" style={{ marginBottom: 14, paddingBottom: 12, borderBottom: '1px solid #e2e8f0' }}>
+                <label>Start from Predefined Template</label>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  {PAGE_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      className="admin-btn-sm"
+                      onClick={() => startNew(tpl.id)}
+                    >
+                      + {tpl.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="wp-field">
               <label>Page Title</label>
               <input
@@ -474,10 +549,25 @@ export default function PageManager({
                       <td>{blockCount}</td>
                       <td>{p.updatedAt ? new Date(p.updatedAt).toLocaleDateString() : '—'}</td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6 }}>
-                          <button type="button" className="btn-link" onClick={() => startEdit(p)}>Edit</button>
-                          <button type="button" className="btn-link" onClick={() => duplicatePage(p)}>Duplicate</button>
-                          <button type="button" className="btn-link danger" onClick={() => handleDelete(p)}>Delete</button>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {p.isPublished && (
+                            <Link to={`/page/${p.slug}`} target="_blank" className="admin-btn-sm" style={{ textDecoration: 'none' }}>View ↗</Link>
+                          )}
+                          <button type="button" className="admin-btn-sm" onClick={() => startEdit(p)}>Edit</button>
+                          <button
+                            type="button"
+                            className="admin-btn-sm"
+                            onClick={async () => {
+                              try {
+                                await onUpdate(p.id, { id: p.id, title: p.title, slug: p.slug, metaDescription: p.metaDescription || '', isPublished: !p.isPublished, contentJson: p.contentJson || '[]' })
+                                showSuccess?.(p.isPublished ? 'Moved to draft' : 'Page published')
+                              } catch (e) { showError?.(e.message || 'Failed to update page') }
+                            }}
+                          >
+                            {p.isPublished ? 'Unpublish' : 'Publish'}
+                          </button>
+                          <button type="button" className="admin-btn-sm" onClick={() => duplicatePage(p)}>Duplicate</button>
+                          <button type="button" className="admin-btn-sm del" onClick={() => handleDelete(p)}>Delete</button>
                         </div>
                       </td>
                     </tr>

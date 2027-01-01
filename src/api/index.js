@@ -9,16 +9,35 @@ export { setToken, clearToken, getToken }
 /** GET /categories  ->  [{ slug, name, icon, sizes }] */
 export const getCategories = () => http('/categories')
 
+/** GET /brands  ->  [{ id, name, slug, logoUrl, description }] */
+export const getPublicBrands = () => http('/brands')
+export const getPublicBrand = (slug) => http(`/brands/${encodeURIComponent(slug)}`)
+
 /** GET /banners  ->  [{ id, background, title, subtitle, ctaLabel, ctaUrl }] */
 export const getBanners = () => http('/banners')
 
 /**
- * GET /products?q=&category=&sort=&deal=&free=&page=&pageSize=
+ * GET /products?q=&category=&brand=&sort=&deal=&free=&page=&pageSize=
  * sort: '' | 'sold' | 'low' | 'high' | 'new' | 'discount'
  * ->  { items: Product[], total: number, page: number, pageSize: number, totalPages: number }
  */
-export function getProducts({ q = '', category = '', sort = '', deal = false, free = false, page = 1, pageSize = 20 } = {}) {
-  return http('/products', { params: { q, category: category || undefined, sort, deal, free, page, pageSize } })
+export function getProducts({ q = '', category = '', brand = '', sort = '', deal = false, free = false, minPrice = '', maxPrice = '', inStock = false, minRating = '', page = 1, pageSize = 20 } = {}) {
+  return http('/products', {
+    params: {
+      q,
+      category: category || undefined,
+      brand: brand || undefined,
+      sort,
+      deal,
+      free,
+      minPrice: minPrice !== '' ? minPrice : undefined,
+      maxPrice: maxPrice !== '' ? maxPrice : undefined,
+      inStock: inStock || undefined,
+      minRating: minRating !== '' ? minRating : undefined,
+      page,
+      pageSize,
+    },
+  })
 }
 
 /** GET /products/{id}  ->  Product | null (404) */
@@ -37,6 +56,17 @@ export const getProductReviews = (id) => http(`/products/${id}/reviews`)
 
 /** POST /products/{id}/reviews  { displayName, rating, body }  ->  Review */
 export const createReview = (id, review) => http(`/products/${id}/reviews`, { method: 'POST', body: review })
+
+/** POST /products/{id}/reviews/image  ->  { imageUrl } */
+export async function uploadReviewImage(productId, file) {
+  const form = new FormData()
+  form.append('file', file)
+  return http(`/products/${productId}/reviews/image`, { method: 'POST', body: form })
+}
+
+/** GET /shipping/calculate?state=&subtotal=  ->  { shippingCost, zoneName, isFreeZone } */
+export const calculateShipping = (state, subtotal) =>
+  http(`/shipping/calculate?state=${encodeURIComponent(state || '')}&subtotal=${encodeURIComponent(subtotal || 0)}`)
 
 // ---------- Product Images (Admin) ----------
 
@@ -200,6 +230,21 @@ export const updateAdminCategory = (id, cat) => http(`/admin/categories/${id}`, 
 /** DELETE /admin/categories/{id}  ->  delete category */
 export const deleteAdminCategory = (id) => http(`/admin/categories/${id}`, { method: 'DELETE' })
 
+export const bulkDeleteAdminProducts = (ids) =>
+  http('/admin/products/bulk-delete', { method: 'POST', body: { ids } })
+
+export const bulkToggleProductFreeShipping = (productIds, freeShipping) =>
+  http('/admin/products/bulk-free-shipping', { method: 'PUT', body: { productIds, freeShipping } })
+
+export const bulkDeleteAdminCategories = (ids) =>
+  http('/admin/categories/bulk-delete', { method: 'POST', body: { ids } })
+
+export const bulkCouponAction = (ids, action) =>
+  http('/admin/coupons/bulk-action', { method: 'PUT', body: { ids, action } })
+
+export const bulkReviewAction = (ids, action) =>
+  http('/admin/reviews/bulk-action', { method: 'PUT', body: { ids, action } })
+
 /** POST /admin/categories/{id}/image  multipart/form-data  ->  { imageUrl } */
 export async function uploadCategoryImage(id, file) {
   const form = new FormData()
@@ -239,6 +284,68 @@ export const getAdminReviews = () => http('/admin/reviews')
 
 /** DELETE /admin/reviews/{id}  ->  delete review */
 export const deleteAdminReview = (id) => http(`/admin/reviews/${id}`, { method: 'DELETE' })
+
+/** PUT /admin/reviews/{id}/approve */
+export const approveAdminReview = (id) => http(`/admin/reviews/${id}/approve`, { method: 'PUT' })
+
+/** PUT /admin/reviews/{id}/reject */
+export const rejectAdminReview = (id) => http(`/admin/reviews/${id}/reject`, { method: 'PUT' })
+
+/** GET /admin/reports */
+export const getAdminReports = (params = {}) => {
+  const qs = new URLSearchParams()
+  if (params.from) qs.set('from', params.from)
+  if (params.to) qs.set('to', params.to)
+  const q = qs.toString()
+  return http(`/admin/reports${q ? `?${q}` : ''}`)
+}
+
+/** GET / PUT /admin/role-permissions */
+export const getRolePermissions = () => http('/admin/role-permissions')
+export const saveRolePermissions = (perms) => http('/admin/role-permissions', { method: 'PUT', body: perms })
+
+/** PUT /admin/orders/bulk-status */
+export const bulkUpdateOrderStatus = (orderIds, status) => http('/admin/orders/bulk-status', { method: 'PUT', body: { orderIds, status } })
+
+/** GET /admin/payments */
+export const getAdminPayments = () => http('/admin/payments')
+
+/** Order Management Actions */
+export const updateOrderCustomer = (id, data) => http(`/admin/orders/${id}/customer`, { method: 'PUT', body: data })
+export const resendOrderConfirmation = (id) => http(`/admin/orders/${id}/resend-confirmation`, { method: 'POST' })
+export const refundAdminOrder = (id, reason = '') => http(`/admin/orders/${id}/refund`, { method: 'POST', body: { reason } })
+
+/** Customer CRM */
+export const getUserCrm = (id) => http(`/admin/users/${id}/crm`)
+export const saveUserNotes = (id, notes) => http(`/admin/users/${id}/notes`, { method: 'PUT', body: { notes } })
+
+/** Bulk Inventory */
+export const bulkAdjustInventory = (body) => http('/admin/inventory/bulk-adjust', { method: 'POST', body })
+
+/** Fulfillment & Shipments */
+export const getFulfillmentOverview = (params = {}) => {
+  const qs = new URLSearchParams()
+  if (params.status) qs.set('status', params.status)
+  if (params.from) qs.set('from', params.from)
+  if (params.to) qs.set('to', params.to)
+  const q = qs.toString()
+  return http(`/admin/fulfillment${q ? `?${q}` : ''}`)
+}
+export const getOrderShipments = (orderId) => http(`/admin/fulfillment/orders/${orderId}/shipments`)
+export const createOrderShipment = (orderId, data) => http(`/admin/fulfillment/orders/${orderId}/shipments`, { method: 'POST', body: data })
+export const updateShipment = (shipmentId, data) => http(`/admin/fulfillment/shipments/${shipmentId}`, { method: 'PUT', body: data })
+export const bulkUpdateFulfillment = (orderIds, fulfillmentStatus) =>
+  http('/admin/fulfillment/bulk-status', { method: 'PUT', body: { orderIds, fulfillmentStatus } })
+
+/** Email Center */
+export const getEmailLogs = (status = 'all') => http(`/admin/emails/logs?status=${encodeURIComponent(status)}`)
+export const getEmailTemplates = () => http('/admin/emails/templates')
+export const sendTestEmail = (recipient) => http('/admin/emails/test', { method: 'POST', body: { recipient } })
+export const retryEmailLog = (id) => http(`/admin/emails/logs/${id}/retry`, { method: 'POST' })
+
+/** PUT /auth/profile & POST /auth/change-password */
+export const updateProfile = (data) => http('/auth/profile', { method: 'PUT', body: data })
+export const changePassword = (data) => http('/auth/change-password', { method: 'POST', body: data })
 
 // ---------- Settings ----------
 
@@ -281,7 +388,11 @@ export const getBrands = () => http('/brands')
 export const getAdminBrands = (includeDeleted = false) => http('/brands/admin', { params: { includeDeleted } })
 export const createBrand = (b) => http('/brands', { method: 'POST', body: b })
 export const updateBrand = (id, b) => http(`/brands/${id}`, { method: 'PUT', body: b })
-export const deleteBrand = (id, reason) => http(`/brands/${id}`, { method: 'DELETE', params: { reason } })
+export const deleteBrand = (id, reason, detachProducts = false) => http(`/brands/${id}`, { method: 'DELETE', params: { reason, detachProducts: detachProducts || undefined } })
+
+/** PUT /admin/products/bulk-brand */
+export const bulkAssignProductBrand = (productIds, brandId) =>
+  http('/admin/products/bulk-brand', { method: 'PUT', body: { productIds, brandId } })
 export const restoreBrand = (id) => http(`/brands/${id}/restore`, { method: 'POST' })
 
 // ---------- Inventory & Stock Ledger ----------

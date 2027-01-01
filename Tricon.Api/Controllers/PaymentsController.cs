@@ -101,6 +101,23 @@ public class PaymentsController(AppDbContext db, IConfiguration config) : Contro
             });
         }
 
+        if (order.TaxAmount > 0)
+        {
+            lineItems.Add(new SessionLineItemOptions
+            {
+                PriceData = new SessionLineItemPriceDataOptions
+                {
+                    Currency = "usd",
+                    UnitAmount = (long)Math.Round(order.TaxAmount * 100m),
+                    ProductData = new SessionLineItemPriceDataProductDataOptions
+                    {
+                        Name = "Sales Tax",
+                    },
+                },
+                Quantity = 1,
+            });
+        }
+
         List<SessionDiscountOptions>? discounts = null;
         if (order.Discount > 0)
         {
@@ -282,7 +299,20 @@ public class PaymentsController(AppDbContext db, IConfiguration config) : Contro
         {
             if (item.Product is not null)
             {
+                var prevQty = item.Product.Stock;
                 item.Product.Stock += item.Qty;
+                db.StockMovements.Add(new StockMovement
+                {
+                    ProductId = item.Product.Id,
+                    PreviousQty = prevQty,
+                    QtyChange = item.Qty,
+                    NewQty = item.Product.Stock,
+                    MovementType = "CancelledRestock",
+                    ReferenceOrderId = order.Id,
+                    PerformedBy = "StripeWebhook",
+                    Reason = $"Stripe checkout session expired for order #{order.Id}",
+                    CreatedAt = DateTime.UtcNow,
+                });
             }
         }
 
@@ -296,6 +326,17 @@ public class PaymentsController(AppDbContext db, IConfiguration config) : Contro
 
         order.Status = "Cancelled";
         order.PaymentStatus = "Failed";
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            EventType = "PaymentFailed",
+            PreviousValue = "Pending",
+            NewValue = "Cancelled / Failed",
+            Description = "Stripe checkout session expired; stock restored.",
+            PerformedBy = "StripeWebhook",
+            IsInternal = false,
+            CreatedAt = DateTime.UtcNow,
+        });
     }
 
     private async Task HandlePaymentFailed(Event stripeEvent)
@@ -319,7 +360,20 @@ public class PaymentsController(AppDbContext db, IConfiguration config) : Contro
         {
             if (item.Product is not null)
             {
+                var prevQty = item.Product.Stock;
                 item.Product.Stock += item.Qty;
+                db.StockMovements.Add(new StockMovement
+                {
+                    ProductId = item.Product.Id,
+                    PreviousQty = prevQty,
+                    QtyChange = item.Qty,
+                    NewQty = item.Product.Stock,
+                    MovementType = "CancelledRestock",
+                    ReferenceOrderId = order.Id,
+                    PerformedBy = "StripeWebhook",
+                    Reason = $"Stripe payment failed for order #{order.Id}",
+                    CreatedAt = DateTime.UtcNow,
+                });
             }
         }
 
@@ -333,6 +387,17 @@ public class PaymentsController(AppDbContext db, IConfiguration config) : Contro
 
         order.PaymentStatus = "Failed";
         order.Status = "Cancelled";
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            EventType = "PaymentFailed",
+            PreviousValue = "Pending",
+            NewValue = "Cancelled / Failed",
+            Description = "Stripe payment failed; stock restored.",
+            PerformedBy = "StripeWebhook",
+            IsInternal = false,
+            CreatedAt = DateTime.UtcNow,
+        });
     }
 }
 

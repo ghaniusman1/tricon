@@ -23,17 +23,44 @@ public class BrandsController(AppDbContext db, AuditService audit) : ControllerB
         return Ok(brands);
     }
 
-    [Authorize(Roles = "Admin")]
+    [HttpGet("{slug}")]
+    public async Task<IActionResult> GetPublicBySlug(string slug)
+    {
+        var brand = await db.Brands
+            .Where(b => !b.IsDeleted && b.IsActive && b.Slug == slug)
+            .Select(b => new { b.Id, b.Name, b.Slug, b.LogoUrl, b.Description })
+            .FirstOrDefaultAsync();
+        if (brand is null) return NotFound(new { message = "Brand not found." });
+        return Ok(brand);
+    }
+
+    [Authorize(Roles = "Admin,Editor")]
     [HttpGet("admin")]
     public async Task<IActionResult> GetAdmin([FromQuery] bool includeDeleted = false)
     {
         var query = db.Brands.AsQueryable();
         if (!includeDeleted) query = query.Where(b => !b.IsDeleted);
-        var brands = await query.OrderBy(b => b.Name).ToListAsync();
+        var brands = await query
+            .OrderBy(b => b.Name)
+            .Select(b => new
+            {
+                b.Id,
+                b.Name,
+                b.Slug,
+                b.LogoUrl,
+                b.Description,
+                b.IsActive,
+                b.IsDeleted,
+                b.CreatedAt,
+                b.UpdatedAt,
+                b.UpdatedBy,
+                ProductCount = db.Products.Count(p => p.BrandId == b.Id),
+            })
+            .ToListAsync();
         return Ok(brands);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] BrandWriteRequest req)
     {
@@ -64,7 +91,7 @@ public class BrandsController(AppDbContext db, AuditService audit) : ControllerB
         return Ok(brand);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] BrandWriteRequest req)
     {
@@ -96,12 +123,27 @@ public class BrandsController(AppDbContext db, AuditService audit) : ControllerB
         return Ok(brand);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpDelete("{id:int}")]
-    public async Task<IActionResult> SoftDelete(int id, [FromQuery] string? reason = null)
+    public async Task<IActionResult> SoftDelete(int id, [FromQuery] string? reason = null, [FromQuery] bool detachProducts = false)
     {
         var brand = await db.Brands.FindAsync(id);
         if (brand is null) return NotFound(new { message = "Brand not found." });
+
+        var assignedProducts = await db.Products.Where(p => p.BrandId == id).ToListAsync();
+        if (assignedProducts.Count > 0 && !detachProducts)
+        {
+            return Conflict(new
+            {
+                message = $"Brand '{brand.Name}' is assigned to {assignedProducts.Count} product(s). Detach products before deleting.",
+                productCount = assignedProducts.Count,
+            });
+        }
+
+        if (assignedProducts.Count > 0)
+        {
+            foreach (var prod in assignedProducts) prod.BrandId = null;
+        }
 
         var (_, actorName, _, _, _) = audit.GetActor();
         brand.IsDeleted = true;
@@ -118,7 +160,7 @@ public class BrandsController(AppDbContext db, AuditService audit) : ControllerB
         return NoContent();
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpPost("{id:int}/restore")]
     public async Task<IActionResult> Restore(int id)
     {

@@ -45,7 +45,20 @@ public record ProductDto(
     decimal       CategoryDiscountPercent = 0,
     decimal       EffectivePrice = 0,
     int           EffectiveDiscount = 0,
-    string?       VideoUrl = null
+    string?       VideoUrl = null,
+    List<VariantPriceDto>? VariantPrices = null,
+    int?          BrandId = null,
+    string?       BrandName = null,
+    string?       BrandSlug = null,
+    string?       BrandLogoUrl = null,
+    bool          BrandIsActive = true,
+    string?       Sku = null
+);
+
+public record VariantPriceDto(
+    string  Size,
+    string  Color,
+    decimal Price
 );
 
 public record PriceTierDto(
@@ -81,5 +94,6 @@ public record ReviewDto(
     string   DisplayName,
     int      Rating,
     string   Body,
-    DateTime CreatedAt
+    DateTime CreatedAt,
+    string   ImageUrl = ""
 );

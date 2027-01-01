@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, lazy, Suspense } from 'react'
 import { Routes, Route, useLocation, Navigate } from 'react-router-dom'
 import { useAuth } from './context/AuthContext.jsx'
 import { useSettings } from './context/SettingsContext.jsx'
@@ -10,21 +10,32 @@ import { ToastContainer } from './components/Toast.jsx'
 import PublicLayout from './components/PublicLayout.jsx'
 import Home from './pages/Home.jsx'
 import Products from './pages/Products.jsx'
-import Categories from './pages/Categories.jsx'
 import ProductDetail from './pages/ProductDetail.jsx'
 import Cart from './pages/Cart.jsx'
-import Checkout from './pages/Checkout.jsx'
-import OrderSuccess from './pages/OrderSuccess.jsx'
-import CheckoutCancel from './pages/CheckoutCancel.jsx'
 import Signup from './pages/Signup.jsx'
-import ForgotPassword from './pages/ForgotPassword.jsx'
-import ResetPassword from './pages/ResetPassword.jsx'
-import Wishlist from './pages/Wishlist.jsx'
-import Profile, { ProfileOrder } from './pages/Profile.jsx'
-import Admin from './pages/Admin.jsx'
-import CmsPageView from './pages/CmsPageView.jsx'
-import { Help, TrackOrder, Returns, Dispute, Contact } from './pages/info/ServicePages.jsx'
-import { About, Careers, Sell, Privacy, Terms } from './pages/info/AboutPages.jsx'
+
+const Categories = lazy(() => import('./pages/Categories.jsx'))
+const BrandPage = lazy(() => import('./pages/BrandPage.jsx'))
+const Checkout = lazy(() => import('./pages/Checkout.jsx'))
+const OrderSuccess = lazy(() => import('./pages/OrderSuccess.jsx'))
+const CheckoutCancel = lazy(() => import('./pages/CheckoutCancel.jsx'))
+const ForgotPassword = lazy(() => import('./pages/ForgotPassword.jsx'))
+const ResetPassword = lazy(() => import('./pages/ResetPassword.jsx'))
+const Wishlist = lazy(() => import('./pages/Wishlist.jsx'))
+const Profile = lazy(() => import('./pages/Profile.jsx'))
+const ProfileOrder = lazy(() => import('./pages/Profile.jsx').then((m) => ({ default: m.ProfileOrder })))
+const Admin = lazy(() => import('./pages/Admin.jsx'))
+const CmsPageView = lazy(() => import('./pages/CmsPageView.jsx'))
+const Help = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.Help })))
+const TrackOrder = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.TrackOrder })))
+const Returns = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.Returns })))
+const Dispute = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.Dispute })))
+const Contact = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.Contact })))
+const About = lazy(() => import('./pages/info/AboutPages.jsx').then((m) => ({ default: m.About })))
+const Careers = lazy(() => import('./pages/info/AboutPages.jsx').then((m) => ({ default: m.Careers })))
+const Sell = lazy(() => import('./pages/info/AboutPages.jsx').then((m) => ({ default: m.Sell })))
+const Privacy = lazy(() => import('./pages/info/AboutPages.jsx').then((m) => ({ default: m.Privacy })))
+const Terms = lazy(() => import('./pages/info/AboutPages.jsx').then((m) => ({ default: m.Terms })))
 
 function ScrollManager() {
   const { pathname } = useLocation()
@@ -59,12 +70,14 @@ export default function App() {
           <WishlistProvider>
           <>
             <ScrollManager />
+            <Suspense fallback={<div className="container"><div className="spinner-box"><div className="spinner" /> Loading…</div></div>}>
             <Routes>
               {/* Public routes wrapped in PublicLayout */}
               <Route element={<PublicLayout />}>
                 <Route path="/" element={<Home />} />
                 <Route path="/products" element={<Products />} />
                 <Route path="/categories" element={<Categories />} />
+                <Route path="/brand/:slug" element={<BrandPage />} />
                 <Route path="/product/:id" element={<ProductDetail />} />
                 <Route path="/p/:slug" element={<ProductDetail />} />
                 <Route path="/cart" element={<Cart />} />
@@ -104,6 +117,7 @@ export default function App() {
               {/* Admin routes */}
               <Route path="/admin" element={<ProtectedRoute requireAdmin><Admin /></ProtectedRoute>} />
             </Routes>
+            </Suspense>
             <ToastContainer />
           </>
         </WishlistProvider>

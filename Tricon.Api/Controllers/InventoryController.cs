@@ -8,7 +8,7 @@ namespace Tricon.Api.Controllers;
 
 [ApiController]
 [Route("api/admin/inventory")]
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Admin,Editor")]
 public class InventoryController(AppDbContext db, AuditService audit) : ControllerBase
 {
     [HttpGet]
@@ -112,6 +112,36 @@ public class InventoryController(AppDbContext db, AuditService audit) : Controll
 
         return Ok(new { productId = product.Id, previousQty = prevQty, newQty = req.NewQty });
     }
+
+    [HttpPost("bulk-adjust")]
+    public async Task<IActionResult> BulkAdjustStock([FromBody] BulkAdjustStockRequest req)
+    {
+        if (req.Items is null || req.Items.Count == 0)
+            return BadRequest(new { message = "No products provided." });
+
+        if (req.Items.Any(i => i.NewQty < 0))
+            return BadRequest(new { message = "Stock quantity cannot be negative." });
+
+        var movementType = string.IsNullOrWhiteSpace(req.MovementType) ? "ManualAdjustment" : req.MovementType.Trim();
+        int updated = 0;
+        foreach (var item in req.Items)
+        {
+            var product = await db.Products.FindAsync(item.ProductId);
+            if (product is null) continue;
+            var prevQty = product.Stock;
+            if (prevQty == item.NewQty) continue;
+            product.Stock = item.NewQty;
+            await db.SaveChangesAsync();
+            await audit.LogStockMovementAsync(product.Id, prevQty, item.NewQty, movementType, req.Reason ?? "Bulk stock update");
+            updated++;
+        }
+
+        await audit.LogAsync("BulkUpdated", "Product", string.Join(",", req.Items.Take(10).Select(x => x.ProductId)), "Inventory",
+            $"Bulk adjusted stock for {updated} product(s).");
+        return Ok(new { updated });
+    }
 }
 
 public record AdjustStockRequest(int ProductId, int NewQty, string? MovementType = "ManualAdjustment", string? Reason = null);
+public record BulkAdjustItem(int ProductId, int NewQty);
+public record BulkAdjustStockRequest(List<BulkAdjustItem> Items, string? MovementType = "ManualAdjustment", string? Reason = null);

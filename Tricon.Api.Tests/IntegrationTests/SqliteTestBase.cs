@@ -5,12 +5,14 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
 using Tricon.Api.Controllers;
 using Tricon.Api.Data;
+using Tricon.Api.Email;
 using Tricon.Api.Models;
 using Tricon.Api.Services;
 
@@ -36,7 +38,10 @@ public class SqliteTestBase : IDisposable
 
     protected OrdersController CreateOrdersController(string? userId = null)
     {
-        var controller = new OrdersController(Db);
+        var audit = new AuditService(Db, new HttpContextAccessor());
+        var email = new Mock<IEmailService>().Object;
+        var config = new ConfigurationBuilder().Build();
+        var controller = new OrdersController(Db, audit, email, config);
         var claims = new List<Claim>();
         if (!string.IsNullOrEmpty(userId))
         {
@@ -92,7 +97,10 @@ public class SqliteTestBase : IDisposable
         Assert.True(create.Succeeded, string.Join("; ", create.Errors.Select(e => e.Description)));
         Assert.True((await userManager.AddToRoleAsync(admin, "Admin")).Succeeded);
 
-        return (new AdminController(Db, userManager, provider.GetRequiredService<IImageStorageService>()), admin);
+        var audit = new AuditService(Db, new HttpContextAccessor());
+        var email = new Mock<IEmailService>().Object;
+        var config = new ConfigurationBuilder().Build();
+        return (new AdminController(Db, userManager, roleManager, provider.GetRequiredService<IImageStorageService>(), email, config, audit), admin);
     }
 
     protected async Task<AppUser> SeedUserAsync(string id, string email)

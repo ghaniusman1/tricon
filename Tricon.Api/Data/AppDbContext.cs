@@ -27,6 +27,8 @@ public DbSet<WishlistItem> WishlistItems { get; set; } = null!;
     public DbSet<StockMovement>      StockMovements      { get; set; } = null!;
     public DbSet<Brand>              Brands              { get; set; } = null!;
     public DbSet<SupportSubmission>  SupportSubmissions  { get; set; } = null!;
+    public DbSet<Shipment>           Shipments           { get; set; } = null!;
+    public DbSet<EmailLog>           EmailLogs           { get; set; } = null!;
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -97,6 +99,42 @@ public DbSet<WishlistItem> WishlistItems { get; set; } = null!;
         builder.Entity<Product>()
             .HasIndex(p => p.Slug)
             .IsUnique();
+
+        builder.Entity<Product>()
+            .HasIndex(p => p.Sku);
+
+        builder.Entity<Product>()
+            .HasOne(p => p.Brand)
+            .WithMany(b => b.Products)
+            .HasForeignKey(p => p.BrandId)
+            .OnDelete(DeleteBehavior.SetNull);
+
+        builder.Entity<Product>()
+            .HasIndex(p => p.BrandId);
+
+        builder.Entity<Brand>()
+            .HasIndex(b => b.Slug)
+            .IsUnique();
+
+        builder.Entity<Shipment>()
+            .Property(s => s.PackageWeight)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<Shipment>()
+            .Property(s => s.ShippingCost)
+            .HasColumnType("decimal(18,2)");
+
+        builder.Entity<Shipment>()
+            .HasOne(s => s.Order)
+            .WithMany(o => o.Shipments)
+            .HasForeignKey(s => s.OrderId)
+            .OnDelete(DeleteBehavior.Cascade);
+
+        builder.Entity<Shipment>()
+            .HasIndex(s => s.OrderId);
+
+        builder.Entity<EmailLog>()
+            .HasIndex(e => e.Status);
 
         builder.Entity<ProductReview>()
             .HasIndex(r => new { r.ProductId, r.UserId })

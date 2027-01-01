@@ -40,7 +40,7 @@ public static class DbSeeder
     // ── Roles ────────────────────────────────────────────────────────────────
     private static async Task SeedRolesAsync(RoleManager<IdentityRole> rm)
     {
-        foreach (var role in new[] { "Admin", "Customer" })
+        foreach (var role in new[] { "Admin", "Editor", "Customer" })
             if (!await rm.RoleExistsAsync(role))
                 await rm.CreateAsync(new IdentityRole(role));
     }

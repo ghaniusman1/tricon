@@ -47,10 +47,25 @@ export default function BrandManager({ showSuccess, showError }) {
   }
 
   const handleDelete = async (b) => {
+    const count = Number(b.productCount || 0)
+    if (count > 0) {
+      const ok = window.confirm(
+        `Brand "${b.name}" is currently assigned to ${count} product(s).\n\nClick OK to safely detach it from those products and move the brand to trash.`
+      )
+      if (!ok) return
+      try {
+        await deleteBrand(b.id, 'Detached and moved to trash', true)
+        showSuccess?.(`Detached from ${count} product(s) and moved brand to trash`)
+        load()
+      } catch (err) {
+        showError?.(err.message || 'Failed to delete brand')
+      }
+      return
+    }
     const reason = window.prompt(`Soft-delete brand "${b.name}"? Optional reason:`)
     if (reason === null) return
     try {
-      await deleteBrand(b.id, reason)
+      await deleteBrand(b.id, reason, false)
       showSuccess?.('Brand moved to trash')
       load()
     } catch (err) {
@@ -121,16 +136,20 @@ export default function BrandManager({ showSuccess, showError }) {
           {loading ? <p style={{ padding: '1rem' }}>Loading brands…</p> : (
             <table className="admin-table">
               <thead>
-                <tr><th>Logo</th><th>Name</th><th>Slug</th><th>Status</th><th>Updated By</th><th>Actions</th></tr>
+                <tr><th>Logo</th><th>Name</th><th>Slug</th><th>Products</th><th>Status</th><th>Created</th><th>Actions</th></tr>
               </thead>
               <tbody>
                 {brands.length === 0 ? (
-                  <tr><td colSpan={6} className="admin-empty">No brands found.</td></tr>
+                  <tr><td colSpan={7} className="admin-empty">No brands found.</td></tr>
                 ) : brands.map((b) => (
                   <tr key={b.id} style={b.isDeleted ? { opacity: 0.65 } : undefined}>
                     <td>{b.logoUrl ? <img src={b.logoUrl} alt={b.name} className="admin-table-img" /> : '—'}</td>
-                    <td><b>{b.name}</b></td>
+                    <td>
+                      <b>{b.name}</b>
+                      {b.description && <div style={{ fontSize: '0.76rem', color: '#64748b', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{b.description}</div>}
+                    </td>
                     <td><code>{b.slug}</code></td>
+                    <td><span style={{ background: '#f1f5f9', padding: '2px 8px', borderRadius: 99, fontSize: '0.8rem', fontWeight: 600 }}>{b.productCount ?? 0}</span></td>
                     <td>
                       {b.isDeleted ? (
                         <span className="status-badge cancelled">Deleted</span>
@@ -140,7 +159,7 @@ export default function BrandManager({ showSuccess, showError }) {
                         <span className="status-badge pending">Inactive</span>
                       )}
                     </td>
-                    <td>{b.updatedBy || b.createdBy || '—'}</td>
+                    <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{b.createdAt ? new Date(b.createdAt).toLocaleDateString() : '—'}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
                         {b.isDeleted ? (

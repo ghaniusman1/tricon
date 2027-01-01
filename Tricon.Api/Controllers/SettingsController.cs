@@ -20,20 +20,32 @@ public class SettingsController(
     IWebHostEnvironment env,
     AuditService audit) : ControllerBase
 {
-    // GET /api/settings — read all settings (public)
+    private static bool IsSensitiveKey(string key)
+    {
+        var k = key.ToLowerInvariant();
+        return k.Contains("secret") || k.Contains("password") || k.Contains("apikey") || k.Contains("api_key") || k.Contains("private");
+    }
+
+    // GET /api/settings — read all public settings (filters sensitive keys for non-admins)
     [HttpGet]
     public async Task<IActionResult> GetAllSettings()
     {
-        var settings = await db.AppSettings
-            .OrderBy(s => s.Key)
-            .ToDictionaryAsync(s => s.Key, s => s.Value);
-        return Ok(settings);
+        var isAdmin = User.IsInRole("Admin");
+        var query = db.AppSettings.AsNoTracking().OrderBy(s => s.Key);
+        var list = await query.ToListAsync();
+        var dict = list
+            .Where(s => isAdmin || !IsSensitiveKey(s.Key))
+            .ToDictionary(s => s.Key, s => s.Value);
+        return Ok(dict);
     }
 
-    // GET /api/settings/{key} — read a single setting (public)
+    // GET /api/settings/{key} — read a single setting (public, sensitive keys require Admin)
     [HttpGet("{key}")]
     public async Task<IActionResult> GetSetting(string key)
     {
+        if (IsSensitiveKey(key) && !User.IsInRole("Admin"))
+            return Forbid();
+
         var setting = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == key);
         if (setting is null) return NotFound(new { message = $"Setting '{key}' not found." });
         return Ok(new { key = setting.Key, value = setting.Value, type = setting.ValueType });

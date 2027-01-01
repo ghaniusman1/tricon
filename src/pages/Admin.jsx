@@ -18,18 +18,24 @@ import AuditLogViewer from '../components/AuditLogViewer.jsx'
 import OrderDetailView from '../components/OrderDetailView.jsx'
 import SupportInbox from '../components/SupportInbox.jsx'
 import UserManager from '../components/UserManager.jsx'
+import ReportsManager from '../components/ReportsManager.jsx'
+import PaymentsManager from '../components/PaymentsManager.jsx'
+import FulfillmentManager from '../components/FulfillmentManager.jsx'
+import EmailCenterManager from '../components/EmailCenterManager.jsx'
 import {
   getAdminUsers, setUserRole,
-  getAdminOrders, getAdminOrder, setOrderStatus,
-  getAdminProducts, createAdminProduct, updateAdminProduct, deleteAdminProduct,
+  getAdminOrders, getAdminOrder, setOrderStatus, bulkUpdateOrderStatus,
+  getAdminProducts, createAdminProduct, updateAdminProduct, deleteAdminProduct, bulkAssignProductBrand,
+  bulkDeleteAdminProducts, bulkToggleProductFreeShipping,
   uploadProductImages,
-  getAdminCategories, createAdminCategory, updateAdminCategory, deleteAdminCategory, uploadCategoryImage,
-  getAdminCoupons, createAdminCoupon, updateAdminCoupon, deleteAdminCoupon,
+  getAdminCategories, createAdminCategory, updateAdminCategory, deleteAdminCategory, uploadCategoryImage, bulkDeleteAdminCategories,
+  getAdminBrands,
+  getAdminCoupons, createAdminCoupon, updateAdminCoupon, deleteAdminCoupon, bulkCouponAction,
   getAdminBanners, createAdminBanner, updateAdminBanner, deleteAdminBanner,
-  getAdminReviews, deleteAdminReview,
+  getAdminReviews, approveAdminReview, rejectAdminReview, deleteAdminReview, bulkReviewAction,
   getMenus, createMenu, updateMenu, deleteMenu,
   getAllPagesAdmin, createPage, updatePage, deletePage,
-  getSettings, updateSettings,
+  getSettings, updateSettings, getRolePermissions,
 } from '../api/index.js'
 import { useSettings } from '../context/SettingsContext.jsx'
 import { money } from '../utils/format.js'
@@ -149,6 +155,7 @@ export default function AdminDashboard() {
   const [orders, setOrders] = useState([])
   const [products, setProducts] = useState([])
   const [categories, setCategories] = useState([])
+  const [brands, setBrands] = useState([])
   const [coupons, setCoupons] = useState([])
   const [banners, setBanners] = useState([])
   const [reviews, setReviews] = useState([])
@@ -160,14 +167,27 @@ export default function AdminDashboard() {
   const [err, setErr] = useState('')
   const [prodSearch, setProdSearch] = useState('')
   const [prodCatFilter, setProdCatFilter] = useState('')
+  const [prodBrandFilter, setProdBrandFilter] = useState('')
   const [prodStockFilter, setProdStockFilter] = useState('all')
+  const [selectedProductIds, setSelectedProductIds] = useState([])
+  const [bulkBrandId, setBulkBrandId] = useState('')
   const [catSearch, setCatSearch] = useState('')
   const [orderSearch, setOrderSearch] = useState('')
   const [orderStatusFilter, setOrderStatusFilter] = useState('all')
+  const [orderPayStatusFilter, setOrderPayStatusFilter] = useState('all')
+  const [orderMethodFilter, setOrderMethodFilter] = useState('all')
   const [couponSearch, setCouponSearch] = useState('')
   const [couponStatusFilter, setCouponStatusFilter] = useState('all')
+  const [reviewFilter, setReviewFilter] = useState('all')
+  const [rolePerms, setRolePerms] = useState(null)
+  const [selectedOrderIds, setSelectedOrderIds] = useState([])
+  const [selectedCategoryIds, setSelectedCategoryIds] = useState([])
+  const [selectedCouponIds, setSelectedCouponIds] = useState([])
+  const [selectedReviewIds, setSelectedReviewIds] = useState([])
+  const [bulkStatus, setBulkStatus] = useState('Processing')
 
-  useEffect(() => { if (user?.role === 'Admin') loadAll() }, [user?.role])
+  const canAccessAdmin = user?.role === 'Admin' || user?.role === 'Editor'
+  useEffect(() => { if (canAccessAdmin) loadAll() }, [user?.role])
 
   useEffect(() => {
     if (tab === 'settings') loadSettings()
@@ -175,26 +195,36 @@ export default function AdminDashboard() {
 
   const loadAll = async () => {
     try {
-        const [u, o, p, c, cp, b, r, m, pg] = await Promise.all([
-          getAdminUsers(),
-          getAdminOrders(),
+        const [u, o, p, c, cp, b, r, m, pg, st, br] = await Promise.all([
+          getAdminUsers().catch(() => []),
+          getAdminOrders().catch(() => []),
           getAdminProducts(),
           getAdminCategories(),
-          getAdminCoupons(),
-          getAdminBanners(),
-          getAdminReviews(),
-          getMenus(),
-          getAllPagesAdmin(),
+          getAdminCoupons().catch(() => []),
+          getAdminBanners().catch(() => []),
+          getAdminReviews().catch(() => []),
+          getMenus().catch(() => []),
+          getAllPagesAdmin().catch(() => []),
+          getSettings().catch(() => ({})),
+          getAdminBrands(false).catch(() => []),
         ])
       setUsers(u || [])
       setOrders(o || [])
       setProducts(p?.items || [])
       setCategories(c || [])
+      setBrands(br || [])
       setCoupons(cp || [])
       setBanners(b || [])
       setReviews(r || [])
       setMenus(m || [])
       setPages(pg || [])
+      if (st) {
+        setSettings(st)
+        try {
+          const rp = JSON.parse(st['auth.role_permissions_json'] || 'null')
+          if (rp) setRolePerms(rp)
+        } catch { /* ignore */ }
+      }
     } catch (e) {
       setErr(e.message)
       showError(e.message || 'Failed to load dashboard data')
@@ -338,13 +368,17 @@ export default function AdminDashboard() {
   }
 
   if (!user) return <div className="admin-page-loading">Loading admin dashboard…</div>
-  if (user?.role !== 'Admin') return (
+  if (!canAccessAdmin) return (
     <div className="admin-page-loading">
       <h2>Access Denied</h2>
-      <p>Admin role required.</p>
+      <p>Admin or Editor role required.</p>
       <Link to="/" className="btn-red">Go to Home</Link>
     </div>
   )
+
+  const allowedTabs = user?.role === 'Admin'
+    ? null
+    : (rolePerms?.[user?.role] || ['dashboard', 'products', 'categories', 'brands', 'inventory', 'pages', 'menus', 'reviews', 'banners'])
 
   if (loading) return <div className="admin-page-loading">Loading admin dashboard…</div>
   if (err) return <div className="admin-page-loading"><p className="err">{err}</p></div>
@@ -360,51 +394,176 @@ export default function AdminDashboard() {
 
   /* ───────────────────── Layout ───────────────────── */
   return (
-    <AdminLayout activeTab={tab} onTabChange={setTab}>
+    <AdminLayout activeTab={tab} onTabChange={setTab} allowedTabs={allowedTabs}>
       {/* Dashboard View */}
-      {tab === 'dashboard' && (
+      {tab === 'dashboard' && (() => {
+        // Compute 7-day daily revenue & orders from actual orders
+        const days = Array.from({ length: 7 }, (_, i) => {
+          const d = new Date()
+          d.setDate(d.getDate() - (6 - i))
+          const key = d.toISOString().slice(0, 10)
+          const label = d.toLocaleDateString('en-US', { weekday: 'short' })
+          const dayOrders = orders.filter((o) => o.status !== 'Cancelled' && (o.createdAt || '').slice(0, 10) === key)
+          return { key, label, rev: dayOrders.reduce((s, o) => s + (Number(o.total) || 0), 0), count: dayOrders.length }
+        })
+        const maxDayRev = Math.max(1, ...days.map((d) => d.rev))
+        const pendingRevCount = reviews.filter((r) => !r.isApproved).length
+        const lowOrOutStock = products.filter((p) => Number(p.stock) <= 5).length
+
+        // Order status breakdown for SVG donut chart
+        const statusPalette = [
+          ['Pending', '#f59e0b'],
+          ['Processing', '#3b82f6'],
+          ['Shipped', '#8b5cf6'],
+          ['Delivered', '#10b981'],
+          ['Cancelled', '#ef4444'],
+        ]
+        const statusSlices = statusPalette.map(([st, color]) => ({
+          label: st,
+          color,
+          count: orders.filter((o) => o.status === st).length,
+        }))
+        const totalOrderCount = Math.max(1, orders.length)
+        let cumulative = 0
+        const circumference = 2 * Math.PI * 42
+
+        return (
         <>
-          <div className="admin-page-header">
-            <h1>Dashboard</h1>
-            <p className="admin-subtitle">Store overview and key metrics</p>
+          <div className="admin-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <h1>Commerce Dashboard</h1>
+              <p className="admin-subtitle">Real-time US store revenue, orders, inventory, and performance analytics</p>
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button className="admin-btn-sm" onClick={() => setTab('reports')}>📉 Full Reports</button>
+              <button className="btn-red" onClick={() => openCreate('products')}>+ New Product</button>
+            </div>
           </div>
 
           <div className="admin-stats-grid">
             <div className="admin-stat-card primary">
               <div className="admin-stat-icon">💰</div>
               <div className="admin-stat-value">{money(totalRevenue)}</div>
-              <div className="admin-stat-label">Total Revenue</div>
-              <div className="admin-stat-trend positive">↑ 12% vs last month</div>
-            </div>
-            <div className="admin-stat-card">
-              <div className="admin-stat-icon">🧾</div>
-              <div className="admin-stat-value">{totalOrders}</div>
-              <div className="admin-stat-label">Total Orders</div>
-              <div className="admin-stat-trend positive">↑ 8% vs last month</div>
+              <div className="admin-stat-label">Net Revenue</div>
+              <div className="admin-stat-trend neutral">{totalOrders} total orders</div>
             </div>
             <div className="admin-stat-card">
               <div className="admin-stat-icon">⏳</div>
               <div className="admin-stat-value">{pendingOrders}</div>
-              <div className="admin-stat-label">Pending Orders</div>
-              <div className="admin-stat-trend negative">Needs attention</div>
-            </div>
-            <div className="admin-stat-card">
-              <div className="admin-stat-icon">👥</div>
-              <div className="admin-stat-value">{totalUsers}</div>
-              <div className="admin-stat-label">Customers</div>
-              <div className="admin-stat-trend positive">↑ 5% vs last month</div>
+              <div className="admin-stat-label">Pending Fulfillment</div>
+              <div className={`admin-stat-trend ${pendingOrders > 0 ? 'negative' : 'positive'}`}>
+                {pendingOrders > 0 ? 'Needs processing' : 'All caught up'}
+              </div>
             </div>
             <div className="admin-stat-card">
               <div className="admin-stat-icon">📦</div>
               <div className="admin-stat-value">{totalProducts}</div>
-              <div className="admin-stat-label">Products</div>
-              <div className="admin-stat-trend neutral">Active listings</div>
+              <div className="admin-stat-label">Active Products</div>
+              <div className={`admin-stat-trend ${lowOrOutStock > 0 ? 'negative' : 'positive'}`}>
+                {lowOrOutStock > 0 ? `${lowOrOutStock} low/out of stock` : 'Stock healthy'}
+              </div>
+            </div>
+            <div className="admin-stat-card">
+              <div className="admin-stat-icon">👥</div>
+              <div className="admin-stat-value">{totalUsers}</div>
+              <div className="admin-stat-label">Customers &amp; Staff</div>
+              <div className="admin-stat-trend neutral">Registered accounts</div>
             </div>
             <div className="admin-stat-card">
               <div className="admin-stat-icon">⭐</div>
               <div className="admin-stat-value">{totalReviews}</div>
-              <div className="admin-stat-label">Reviews</div>
-              <div className="admin-stat-trend neutral">Customer feedback</div>
+              <div className="admin-stat-label">Product Reviews</div>
+              <div className={`admin-stat-trend ${pendingRevCount > 0 ? 'negative' : 'positive'}`}>
+                {pendingRevCount > 0 ? `${pendingRevCount} pending approval` : 'All moderated'}
+              </div>
+            </div>
+          </div>
+
+          {/* Interactive SVG Charts Row */}
+          <div className="admin-dashboard-grid">
+            <div className="admin-card">
+              <div className="admin-card-header">
+                <h3>7-Day Revenue Trend</h3>
+                <span style={{ fontSize: '0.82rem', color: '#64748b' }}>Last 7 days (USD)</span>
+              </div>
+              <div style={{ padding: '14px 20px 18px' }}>
+                <svg viewBox="0 0 420 155" style={{ width: '100%', height: 170, display: 'block', overflow: 'visible' }} role="img" aria-label="7-day revenue bar chart">
+                  {[0, 0.5, 1].map((t) => {
+                    const y = 122 - t * 96
+                    return (
+                      <g key={t}>
+                        <line x1="0" y1={y} x2="420" y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
+                        <text x="0" y={y - 4} fill="#94a3b8" fontSize="10">{money(maxDayRev * t)}</text>
+                      </g>
+                    )
+                  })}
+                  {days.map((d, i) => {
+                    const barW = 34
+                    const gap = 58
+                    const x = 18 + i * gap
+                    const h = Math.max(4, (d.rev / maxDayRev) * 96)
+                    const y = 122 - h
+                    return (
+                      <g key={d.key}>
+                        <rect x={x} y={y} width={barW} height={h} rx="6" fill={d.rev > 0 ? '#2563eb' : '#e2e8f0'} />
+                        {d.rev > 0 && (
+                          <text x={x + barW / 2} y={y - 5} textAnchor="middle" fill="#0f172a" fontSize="9.5" fontWeight="700">
+                            ${Math.round(d.rev)}
+                          </text>
+                        )}
+                        <text x={x + barW / 2} y="142" textAnchor="middle" fill="#64748b" fontSize="11" fontWeight="600">
+                          {d.label}
+                        </text>
+                      </g>
+                    )
+                  })}
+                </svg>
+              </div>
+            </div>
+
+            <div className="admin-card">
+              <div className="admin-card-header">
+                <h3>Order Status Breakdown</h3>
+                <button className="admin-view-all" onClick={() => setTab('orders')}>Manage Orders →</button>
+              </div>
+              <div style={{ padding: '16px 20px', display: 'flex', alignItems: 'center', gap: 24, flexWrap: 'wrap' }}>
+                <svg width="124" height="124" viewBox="0 0 110 110" style={{ flexShrink: 0 }}>
+                  <circle cx="55" cy="55" r="42" fill="none" stroke="#f1f5f9" strokeWidth="14" />
+                  {orders.length > 0 && statusSlices.map((s) => {
+                    if (s.count === 0) return null
+                    const len = (s.count / totalOrderCount) * circumference
+                    const offset = -cumulative
+                    cumulative += len
+                    return (
+                      <circle
+                        key={s.label}
+                        cx="55"
+                        cy="55"
+                        r="42"
+                        fill="none"
+                        stroke={s.color}
+                        strokeWidth="14"
+                        strokeDasharray={`${len} ${circumference}`}
+                        strokeDashoffset={offset}
+                        transform="rotate(-90 55 55)"
+                      />
+                    )
+                  })}
+                  <text x="55" y="52" textAnchor="middle" fontSize="18" fontWeight="800" fill="#0f172a">{orders.length}</text>
+                  <text x="55" y="67" textAnchor="middle" fontSize="9.5" fill="#64748b">ORDERS</text>
+                </svg>
+                <div style={{ display: 'grid', gap: 8, flex: 1, minWidth: 160 }}>
+                  {statusSlices.map((s) => (
+                    <div key={s.label} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.86rem' }}>
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, color: '#334155', fontWeight: 600 }}>
+                        <span style={{ width: 10, height: 10, borderRadius: '50%', background: s.color }} />
+                        {s.label}
+                      </span>
+                      <b>{s.count}</b>
+                    </div>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 
@@ -443,10 +602,10 @@ export default function AdminDashboard() {
                   <tbody>
                     {recentOrders.map((o) => (
                       <tr key={o.id}>
-                        <td>#{o.id}</td>
+                        <td><b>#{o.id}</b></td>
                         <td>{o.customerName || 'Guest'}</td>
-                        <td><span className={`admin-badge status-${o.status?.toLowerCase()}`}>{o.status}</span></td>
-                        <td>{money(o.total)}</td>
+                        <td><span className={`status-badge ${o.status?.toLowerCase()}`}>{o.status}</span></td>
+                        <td><b>{money(o.total)}</b></td>
                         <td>{new Date(o.createdAt).toLocaleDateString()}</td>
                       </tr>
                     ))}
@@ -471,10 +630,10 @@ export default function AdminDashboard() {
                   <tbody>
                     {topProducts.map((p) => (
                       <tr key={p.id}>
-                        <td>{p.title}</td>
+                        <td><b>{p.title}</b></td>
                         <td>{p.categorySlug}</td>
                         <td>{p.sold}</td>
-                        <td>{money(Number(p.price) * Number(p.sold))}</td>
+                        <td><b>{money(Number(p.price) * Number(p.sold))}</b></td>
                         <td>{p.stock}</td>
                       </tr>
                     ))}
@@ -490,14 +649,15 @@ export default function AdminDashboard() {
                 <button className="admin-quick-btn primary" onClick={() => openCreate('products')}>📦 Add Product</button>
                 <button className="admin-quick-btn" onClick={() => openCreate('categories')}>🗂️ Add Category</button>
                 <button className="admin-quick-btn" onClick={() => setTab('orders')}>🧾 Manage Orders</button>
+                <button className="admin-quick-btn" onClick={() => setTab('reports')}>📉 View Reports</button>
+                <button className="admin-quick-btn" onClick={() => setTab('reviews')}>⭐ Moderate Reviews</button>
                 <button className="admin-quick-btn" onClick={() => openCreate('coupons')}>🎟️ Create Coupon</button>
-                <button className="admin-quick-btn" onClick={() => setTab('users')}>👥 Manage Users</button>
-                <button className="admin-quick-btn" onClick={() => openCreate('banners')}>🖼️ Add Banner</button>
               </div>
             </div>
           </div>
         </>
-      )}
+        )
+      })()}
 
       {/* ───────────────────── PRODUCTS ───────────────────── */}
       {tab === 'products' && (() => {
@@ -507,8 +667,10 @@ export default function AdminDashboard() {
         const outStockCount = products.filter((p) => Number(p.stock) <= 0).length
         const filteredProducts = products.filter((p) => {
           const q = prodSearch.trim().toLowerCase()
-          if (q && !(p.title || '').toLowerCase().includes(q) && !(p.sku || '').toLowerCase().includes(q) && !(p.categorySlug || '').toLowerCase().includes(q)) return false
+          if (q && !(p.title || '').toLowerCase().includes(q) && !(p.sku || '').toLowerCase().includes(q) && !(p.categorySlug || '').toLowerCase().includes(q) && !(p.brandName || '').toLowerCase().includes(q)) return false
           if (prodCatFilter && p.categorySlug !== prodCatFilter && !(p.categorySlugs || []).includes(prodCatFilter)) return false
+          if (prodBrandFilter === 'none' && p.brandId) return false
+          if (prodBrandFilter && prodBrandFilter !== 'none' && String(p.brandId || '') !== prodBrandFilter) return false
           const st = Number(p.stock) || 0
           if (prodStockFilter === 'in' && st <= 5) return false
           if (prodStockFilter === 'low' && (st <= 0 || st > 5)) return false
@@ -523,7 +685,22 @@ export default function AdminDashboard() {
               <h1>Products ({products.length})</h1>
               <p className="admin-subtitle">Manage your product catalog, pricing, discounts, and stock</p>
             </div>
-            <button className="btn-red" onClick={() => openCreate('products')}>+ Add Product</button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                className="admin-btn-sm"
+                onClick={() => {
+                  const rows = [['ID', 'Title', 'Category', 'Price', 'OldPrice', 'Discount', 'Stock', 'Sold'], ...filteredProducts.map((p) => [p.id, p.title, p.categorySlug, p.price, p.oldPrice, p.discount, p.stock, p.sold])]
+                  const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+                  const a = document.createElement('a')
+                  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+                  a.download = `tricon-products-${new Date().toISOString().slice(0, 10)}.csv`
+                  a.click()
+                }}
+              >
+                Export CSV
+              </button>
+              <button className="btn-red" onClick={() => openCreate('products')}>+ Add Product</button>
+            </div>
           </div>
 
           <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 16 }}>
@@ -544,9 +721,14 @@ export default function AdminDashboard() {
                   value={prodSearch}
                   onChange={(e) => setProdSearch(e.target.value)}
                 />
-                <select className="admin-input" style={{ maxWidth: 180 }} value={prodCatFilter} onChange={(e) => setProdCatFilter(e.target.value)}>
+                <select className="admin-input" style={{ maxWidth: 160 }} value={prodCatFilter} onChange={(e) => setProdCatFilter(e.target.value)}>
                   <option value="">All Categories</option>
                   {categories.map((c) => <option key={c.slug} value={c.slug}>{c.name}</option>)}
+                </select>
+                <select className="admin-input" style={{ maxWidth: 160 }} value={prodBrandFilter} onChange={(e) => setProdBrandFilter(e.target.value)}>
+                  <option value="">All Brands</option>
+                  <option value="none">No Brand</option>
+                  {brands.map((b) => <option key={b.id} value={String(b.id)}>{b.name}{!b.isActive ? ' (Inactive)' : ''}</option>)}
                 </select>
                 <select className="admin-input" style={{ maxWidth: 150 }} value={prodStockFilter} onChange={(e) => setProdStockFilter(e.target.value)}>
                   <option value="all">All Stock</option>
@@ -556,11 +738,84 @@ export default function AdminDashboard() {
                 </select>
               </div>
             </div>
+            {selectedProductIds.length > 0 && (
+              <div style={{ padding: '10px 20px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <b>{selectedProductIds.length} selected</b>
+                <select className="admin-input" style={{ maxWidth: 200 }} value={bulkBrandId} onChange={(e) => setBulkBrandId(e.target.value)}>
+                  <option value="">Remove Brand (None)</option>
+                  {brands.filter((b) => b.isActive && !b.isDeleted).map((b) => (
+                    <option key={b.id} value={String(b.id)}>{b.name}</option>
+                  ))}
+                </select>
+                <button
+                  className="admin-btn-sm"
+                  onClick={async () => {
+                    try {
+                      const res = await bulkAssignProductBrand(selectedProductIds, bulkBrandId ? Number(bulkBrandId) : null)
+                      showSuccess(`Updated brand for ${res?.updated ?? selectedProductIds.length} product(s)`)
+                      setSelectedProductIds([])
+                      loadAll()
+                    } catch (e) { showError(e.message || 'Bulk brand update failed') }
+                  }}
+                >
+                  Assign Brand
+                </button>
+                <button
+                  className="admin-btn-sm"
+                  onClick={async () => {
+                    try {
+                      const res = await bulkToggleProductFreeShipping(selectedProductIds, true)
+                      showSuccess(`Enabled free shipping for ${res?.updated ?? selectedProductIds.length} product(s)`)
+                      setSelectedProductIds([])
+                      loadAll()
+                    } catch (e) { showError(e.message || 'Bulk update failed') }
+                  }}
+                >
+                  Set Free Ship
+                </button>
+                <button
+                  className="admin-btn-sm"
+                  onClick={async () => {
+                    try {
+                      const res = await bulkToggleProductFreeShipping(selectedProductIds, false)
+                      showSuccess(`Set paid shipping for ${res?.updated ?? selectedProductIds.length} product(s)`)
+                      setSelectedProductIds([])
+                      loadAll()
+                    } catch (e) { showError(e.message || 'Bulk update failed') }
+                  }}
+                >
+                  Set Paid Ship
+                </button>
+                <button
+                  className="admin-btn-sm del"
+                  onClick={async () => {
+                    if (!window.confirm(`Delete ${selectedProductIds.length} selected product(s)? Products referenced in orders will be skipped.`)) return
+                    try {
+                      const res = await bulkDeleteAdminProducts(selectedProductIds)
+                      showSuccess(`Deleted ${res?.deleted ?? 0} product(s)` + (res?.skipped ? ` (${res.skipped} skipped — referenced by orders)` : ''))
+                      setSelectedProductIds([])
+                      loadAll()
+                    } catch (e) { showError(e.message || 'Bulk delete failed') }
+                  }}
+                >
+                  Delete Selected
+                </button>
+                <button className="btn-link" onClick={() => setSelectedProductIds([])}>Clear</button>
+              </div>
+            )}
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
                   <tr>
-                    <th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Sold &amp; Rating</th><th>Actions</th>
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        checked={filteredProducts.length > 0 && selectedProductIds.length === filteredProducts.length}
+                        onChange={(e) => setSelectedProductIds(e.target.checked ? filteredProducts.map((p) => p.id) : [])}
+                        aria-label="Select all products"
+                      />
+                    </th>
+                    <th>Product</th><th>Brand</th><th>Category</th><th>Price</th><th>Stock</th><th>Sold &amp; Rating</th><th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -569,6 +824,14 @@ export default function AdminDashboard() {
                     const stockBadge = st <= 0 ? ['cancelled', 'Out of Stock'] : st <= 5 ? ['pending', `Low (${st})`] : ['delivered', `In Stock (${st})`]
                     return (
                     <tr key={p.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={selectedProductIds.includes(p.id)}
+                          onChange={(e) => setSelectedProductIds((prev) => e.target.checked ? [...prev, p.id] : prev.filter((x) => x !== p.id))}
+                          aria-label={`Select product ${p.id}`}
+                        />
+                      </td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           <img src={p.image} alt="" className="admin-table-img" style={{ flexShrink: 0 }} />
@@ -581,6 +844,15 @@ export default function AdminDashboard() {
                             </div>
                           </div>
                         </div>
+                      </td>
+                      <td>
+                        {p.brandName ? (
+                          <div style={{ display: 'inline-flex', alignItems: 'center', gap: 6, background: '#f8fafc', border: '1px solid #e2e8f0', padding: '3px 8px', borderRadius: 99, fontSize: '0.8rem' }}>
+                            {p.brandLogoUrl && <img src={p.brandLogoUrl} alt="" style={{ width: 16, height: 16, borderRadius: '50%', objectFit: 'cover' }} />}
+                            <b>{p.brandName}</b>
+                            {p.brandIsActive === false && <span style={{ color: '#d97706', fontSize: '0.72rem' }}>(Inactive)</span>}
+                          </div>
+                        ) : <span style={{ color: '#94a3b8' }}>—</span>}
                       </td>
                       <td>
                         <span style={{ background: '#f1f5f9', color: '#334155', padding: '3px 9px', borderRadius: 99, fontSize: '0.8rem', fontWeight: 500 }}>
@@ -602,15 +874,43 @@ export default function AdminDashboard() {
                         <div style={{ fontSize: '0.76rem', color: '#64748b' }}>★ {Number(p.rating || 0).toFixed(1)} ({p.reviewsCount || 0})</div>
                       </td>
                       <td>
-                        <div style={{ display: 'flex', gap: 6 }}>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                           <button className="admin-btn-sm" onClick={() => openView('products', p.id)}>View</button>
                           <button className="admin-btn-sm" onClick={() => openEdit('products', p.id)}>Edit</button>
+                          <button
+                            className="admin-btn-sm"
+                            onClick={async () => {
+                              try {
+                                await createAdminProduct({
+                                  title: `${p.title} (Copy)`,
+                                  description: p.description || '',
+                                  price: Number(p.price),
+                                  oldPrice: Number(p.oldPrice || 0),
+                                  discount: Number(p.discount || 0),
+                                  stock: Number(p.stock || 0),
+                                  freeShipping: Boolean(p.freeShipping),
+                                  image: p.image || '',
+                                  videoUrl: p.videoUrl || null,
+                                  categorySlug: p.categorySlug,
+                                  categorySlugs: p.categorySlugs || [p.categorySlug],
+                                  ColorsJson: JSON.stringify(p.colors || []),
+                                  SizesJson: JSON.stringify(p.sizes || []),
+                                  PriceTiersJson: JSON.stringify(p.priceTiers || []),
+                                  VariantPricesJson: JSON.stringify(p.variantPrices || []),
+                                })
+                                showSuccess('Product duplicated')
+                                loadAll()
+                              } catch (e) { showError(e.message || 'Failed to duplicate') }
+                            }}
+                          >
+                            Duplicate
+                          </button>
                           <button className="admin-btn-sm del" onClick={() => openDelete('products', p.id, p.title)}>Delete</button>
                         </div>
                       </td>
                     </tr>
                   )})}
-                  {filteredProducts.length === 0 && <tr><td colSpan={6} className="admin-empty">No matching products found</td></tr>}
+                  {filteredProducts.length === 0 && <tr><td colSpan={8} className="admin-empty">No matching products found</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -618,7 +918,7 @@ export default function AdminDashboard() {
 
           {openModal && openModal.entity === 'products' && openModal.type !== 'view' && (
             <Modal open={true} onClose={closeModals} title={openModal.type === 'create' ? 'Create Product' : 'Edit Product'}>
-              <ProductForm key={`${openModal.type}-${openModal.id}`} mode={openModal.type} data={openModal.id ? findProduct(openModal.id) : null} categories={categories} onSave={handleProductSave} onCancel={closeModals} />
+              <ProductForm key={`${openModal.type}-${openModal.id}`} mode={openModal.type} data={openModal.id ? findProduct(openModal.id) : null} categories={categories} brands={brands} onSave={handleProductSave} onCancel={closeModals} />
             </Modal>
           )}
           {vp && (
@@ -684,17 +984,53 @@ export default function AdminDashboard() {
               <h3 style={{ margin: 0 }}>All Categories ({filteredCategories.length})</h3>
               <input className="admin-input" style={{ maxWidth: 240 }} placeholder="Search name or slug…" value={catSearch} onChange={(e) => setCatSearch(e.target.value)} />
             </div>
+            {selectedCategoryIds.length > 0 && (
+              <div style={{ padding: '10px 20px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <b>{selectedCategoryIds.length} selected</b>
+                <button
+                  className="admin-btn-sm del"
+                  onClick={async () => {
+                    if (!window.confirm(`Delete ${selectedCategoryIds.length} selected categories? Categories with products or subcategories will be skipped.`)) return
+                    try {
+                      const res = await bulkDeleteAdminCategories(selectedCategoryIds)
+                      showSuccess(`Deleted ${res?.deleted ?? 0} categories` + (res?.skipped ? ` (${res.skipped} skipped)` : ''))
+                      setSelectedCategoryIds([])
+                      loadAll()
+                    } catch (e) { showError(e.message || 'Bulk delete failed') }
+                  }}
+                >
+                  Delete Selected
+                </button>
+                <button className="btn-link" onClick={() => setSelectedCategoryIds([])}>Clear</button>
+              </div>
+            )}
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
-                  <tr><th>Category</th><th>Slug</th><th>Type</th><th>Discount</th><th>Sizes</th><th>Actions</th></tr>
+                  <tr>
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        checked={filteredCategories.length > 0 && selectedCategoryIds.length === filteredCategories.length}
+                        onChange={(e) => setSelectedCategoryIds(e.target.checked ? filteredCategories.map((c) => c.id) : [])}
+                        aria-label="Select all categories"
+                      />
+                    </th>
+                    <th>Category</th><th>Slug</th><th>Type</th><th>Discount</th><th>Actions</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {filteredCategories.map((c) => {
-                    let parsedSizes = []
-                    try { parsedSizes = JSON.parse(c.sizesJson || '[]') } catch { parsedSizes = [] }
                     return (
                     <tr key={c.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={selectedCategoryIds.includes(c.id)}
+                          onChange={(e) => setSelectedCategoryIds((prev) => e.target.checked ? [...prev, c.id] : prev.filter((x) => x !== c.id))}
+                          aria-label={`Select category ${c.id}`}
+                        />
+                      </td>
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           {c.parentId ? <span style={{ color: '#64748b' }}>↳</span> : null}
@@ -713,7 +1049,6 @@ export default function AdminDashboard() {
                         </span>
                       </td>
                       <td>{c.discountActive && Number(c.discountPercent) > 0 ? <span className="status-badge delivered">{c.discountPercent}% OFF</span> : <span style={{ color: '#9ca3af' }}>—</span>}</td>
-                      <td>{Array.isArray(parsedSizes) && parsedSizes.length > 0 ? parsedSizes.slice(0, 4).join(', ') + (parsedSizes.length > 4 ? ` +${parsedSizes.length - 4}` : '') : <span style={{ color: '#9ca3af' }}>—</span>}</td>
                       <td>
                         <div style={{ display: 'flex', gap: 6 }}>
                           <button className="admin-btn-sm" onClick={() => openView('categories', c.id)}>View</button>
@@ -723,7 +1058,7 @@ export default function AdminDashboard() {
                       </td>
                     </tr>
                   )})}
-                  {filteredCategories.length === 0 && <tr><td colSpan={6} className="admin-empty">No matching categories</td></tr>}
+                  {filteredCategories.length === 0 && <tr><td colSpan={5} className="admin-empty">No matching categories</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -761,13 +1096,30 @@ export default function AdminDashboard() {
           const q = orderSearch.trim().toLowerCase()
           if (q && !String(o.id).includes(q) && !(o.customerName || '').toLowerCase().includes(q) && !(o.customerEmail || '').toLowerCase().includes(q)) return false
           if (orderStatusFilter !== 'all' && o.status !== orderStatusFilter) return false
+          if (orderPayStatusFilter !== 'all' && (o.paymentStatus || 'Pending').toLowerCase() !== orderPayStatusFilter) return false
+          if (orderMethodFilter !== 'all' && (o.paymentMethod || 'cod').toLowerCase() !== orderMethodFilter) return false
           return true
         })
         return (
         <>
-          <div className="admin-page-header">
-            <h1>Orders ({orders.length})</h1>
-            <p className="admin-subtitle">Track, filter, and manage customer orders and fulfillment status</p>
+          <div className="admin-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+            <div>
+              <h1>Orders ({orders.length})</h1>
+              <p className="admin-subtitle">Track, filter, bulk-update, and manage customer orders</p>
+            </div>
+            <button
+              className="admin-btn-sm"
+              onClick={() => {
+                const rows = [['Order#', 'Date', 'Customer', 'Email', 'Method', 'PaymentStatus', 'Status', 'Total'], ...filteredOrders.map((o) => [o.id, o.createdAt, o.customerName, o.customerEmail, o.paymentMethod, o.paymentStatus, o.status, o.total])]
+                const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+                const a = document.createElement('a')
+                a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+                a.download = `tricon-orders-${new Date().toISOString().slice(0, 10)}.csv`
+                a.click()
+              }}
+            >
+              Export Orders CSV
+            </button>
           </div>
 
           <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 16 }}>
@@ -782,7 +1134,7 @@ export default function AdminDashboard() {
               <h3 style={{ margin: 0 }}>All Orders ({filteredOrders.length})</h3>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <input className="admin-input" style={{ maxWidth: 230 }} placeholder="Search order #, customer, email…" value={orderSearch} onChange={(e) => setOrderSearch(e.target.value)} />
-                <select className="admin-input" style={{ maxWidth: 160 }} value={orderStatusFilter} onChange={(e) => setOrderStatusFilter(e.target.value)}>
+                <select className="admin-input" style={{ maxWidth: 150 }} value={orderStatusFilter} onChange={(e) => setOrderStatusFilter(e.target.value)}>
                   <option value="all">All Statuses</option>
                   <option value="Pending">Pending</option>
                   <option value="Processing">Processing</option>
@@ -790,16 +1142,72 @@ export default function AdminDashboard() {
                   <option value="Delivered">Delivered</option>
                   <option value="Cancelled">Cancelled</option>
                 </select>
+                <select className="admin-input" style={{ maxWidth: 150 }} value={orderPayStatusFilter} onChange={(e) => setOrderPayStatusFilter(e.target.value)}>
+                  <option value="all">All Payments</option>
+                  <option value="paid">Paid</option>
+                  <option value="pending">Pending</option>
+                  <option value="refunded">Refunded</option>
+                  <option value="failed">Failed</option>
+                </select>
+                <select className="admin-input" style={{ maxWidth: 130 }} value={orderMethodFilter} onChange={(e) => setOrderMethodFilter(e.target.value)}>
+                  <option value="all">All Methods</option>
+                  <option value="stripe">Stripe</option>
+                  <option value="cod">COD</option>
+                </select>
               </div>
             </div>
+            {selectedOrderIds.length > 0 && (
+              <div style={{ padding: '10px 20px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <b>{selectedOrderIds.length} selected</b>
+                <select className="admin-input" style={{ maxWidth: 160 }} value={bulkStatus} onChange={(e) => setBulkStatus(e.target.value)}>
+                  <option value="Pending">Pending</option>
+                  <option value="Processing">Processing</option>
+                  <option value="Shipped">Shipped</option>
+                  <option value="Delivered">Delivered</option>
+                  <option value="Cancelled">Cancelled</option>
+                </select>
+                <button
+                  className="admin-btn-sm"
+                  onClick={async () => {
+                    try {
+                      const res = await bulkUpdateOrderStatus(selectedOrderIds, bulkStatus)
+                      showSuccess(`Updated ${res?.updated ?? selectedOrderIds.length} orders to ${bulkStatus}`)
+                      setSelectedOrderIds([])
+                      loadAll()
+                    } catch (e) { showError(e.message || 'Bulk update failed') }
+                  }}
+                >
+                  Apply Bulk Status
+                </button>
+                <button className="btn-link" onClick={() => setSelectedOrderIds([])}>Clear</button>
+              </div>
+            )}
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
-                  <tr><th>Order #</th><th>Date</th><th>Customer</th><th>Payment</th><th>Status</th><th>Total</th><th>Actions</th></tr>
+                  <tr>
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        checked={filteredOrders.length > 0 && selectedOrderIds.length === filteredOrders.length}
+                        onChange={(e) => setSelectedOrderIds(e.target.checked ? filteredOrders.map((o) => o.id) : [])}
+                        aria-label="Select all orders"
+                      />
+                    </th>
+                    <th>Order #</th><th>Date</th><th>Customer</th><th>Payment</th><th>Status</th><th>Total</th><th>Actions</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {filteredOrders.map((o) => (
                     <tr key={o.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={selectedOrderIds.includes(o.id)}
+                          onChange={(e) => setSelectedOrderIds((prev) => e.target.checked ? [...prev, o.id] : prev.filter((x) => x !== o.id))}
+                          aria-label={`Select order ${o.id}`}
+                        />
+                      </td>
                       <td><b>#{o.id}</b></td>
                       <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{o.createdAt ? new Date(o.createdAt).toLocaleDateString() : '—'}</td>
                       <td>
@@ -827,7 +1235,7 @@ export default function AdminDashboard() {
                       </td>
                     </tr>
                   ))}
-                  {filteredOrders.length === 0 && <tr><td colSpan={7} className="admin-empty">No matching orders</td></tr>}
+                  {filteredOrders.length === 0 && <tr><td colSpan={8} className="admin-empty">No matching orders</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -838,6 +1246,7 @@ export default function AdminDashboard() {
               <OrderDetailView
                 order={viewOrder || findOrder(openModal.id)}
                 onClose={closeModals}
+                onReload={loadAll}
                 showSuccess={showSuccess}
                 showError={showError}
               />
@@ -902,16 +1311,53 @@ export default function AdminDashboard() {
                 </select>
               </div>
             </div>
+            {selectedCouponIds.length > 0 && (
+              <div style={{ padding: '10px 20px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <b>{selectedCouponIds.length} selected</b>
+                <button className="admin-btn-sm" onClick={async () => {
+                  try { await bulkCouponAction(selectedCouponIds, 'activate'); showSuccess('Coupons activated'); setSelectedCouponIds([]); loadAll() }
+                  catch (e) { showError(e.message || 'Bulk activate failed') }
+                }}>Activate</button>
+                <button className="admin-btn-sm" onClick={async () => {
+                  try { await bulkCouponAction(selectedCouponIds, 'deactivate'); showSuccess('Coupons deactivated'); setSelectedCouponIds([]); loadAll() }
+                  catch (e) { showError(e.message || 'Bulk deactivate failed') }
+                }}>Deactivate</button>
+                <button className="admin-btn-sm del" onClick={async () => {
+                  if (!window.confirm(`Delete ${selectedCouponIds.length} selected coupon(s)?`)) return
+                  try { await bulkCouponAction(selectedCouponIds, 'delete'); showSuccess('Coupons deleted'); setSelectedCouponIds([]); loadAll() }
+                  catch (e) { showError(e.message || 'Bulk delete failed') }
+                }}>Delete Selected</button>
+                <button className="btn-link" onClick={() => setSelectedCouponIds([])}>Clear</button>
+              </div>
+            )}
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
-                  <tr><th>Code &amp; Label</th><th>Discount</th><th>Min Spend</th><th>Usage</th><th>Expiry</th><th>Status</th><th>Actions</th></tr>
+                  <tr>
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        checked={filteredCoupons.length > 0 && selectedCouponIds.length === filteredCoupons.length}
+                        onChange={(e) => setSelectedCouponIds(e.target.checked ? filteredCoupons.map((c) => c.id) : [])}
+                        aria-label="Select all coupons"
+                      />
+                    </th>
+                    <th>Code &amp; Label</th><th>Discount</th><th>Min Spend</th><th>Usage</th><th>Expiry</th><th>Status</th><th>Actions</th>
+                  </tr>
                 </thead>
                 <tbody>
                   {filteredCoupons.map((c) => {
                     const exp = isExpired(c)
                     return (
                     <tr key={c.id}>
+                      <td>
+                        <input
+                          type="checkbox"
+                          checked={selectedCouponIds.includes(c.id)}
+                          onChange={(e) => setSelectedCouponIds((prev) => e.target.checked ? [...prev, c.id] : prev.filter((x) => x !== c.id))}
+                          aria-label={`Select coupon ${c.id}`}
+                        />
+                      </td>
                       <td>
                         <code style={{ fontWeight: 700, background: '#f1f5f9', padding: '3px 8px', borderRadius: 6, color: '#0f172a' }}>{c.code}</code>
                         {c.label && <div style={{ fontSize: '0.78rem', color: '#64748b', marginTop: 3 }}>{c.label}</div>}
@@ -1028,48 +1474,142 @@ export default function AdminDashboard() {
         </>
       )}
 
-      {/* ───────────────────── REVIEWS ───────────────────── */}
-      {tab === 'reviews' && (
+      {/* ───────────────────── REVIEWS MODERATION ───────────────────── */}
+      {tab === 'reviews' && (() => {
+        const pendingReviews = reviews.filter((r) => !r.isApproved).length
+        const approvedReviews = reviews.filter((r) => r.isApproved).length
+        const filteredReviews = reviews.filter((r) => {
+          if (reviewFilter === 'pending') return !r.isApproved
+          if (reviewFilter === 'approved') return r.isApproved
+          return true
+        })
+        const vr = openModal?.entity === 'reviews' && openModal?.type === 'view' ? findReview(openModal.id) : null
+        return (
         <>
           <div className="admin-page-header">
-            <h1>Reviews</h1>
-            <p className="admin-subtitle">Manage product reviews</p>
+            <h1>Reviews Moderation ({reviews.length})</h1>
+            <p className="admin-subtitle">Approve or reject guest &amp; customer product reviews before they appear on the storefront</p>
+          </div>
+          <div className="stats-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 12, marginBottom: 16 }}>
+            <div className="admin-card" style={{ padding: 16 }}><small style={{ color: '#64748b' }}>Total Reviews</small><div style={{ fontSize: '1.5rem', fontWeight: 700 }}>{reviews.length}</div></div>
+            <div className="admin-card" style={{ padding: 16 }}><small style={{ color: '#d97706' }}>Pending Approval</small><div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#d97706' }}>{pendingReviews}</div></div>
+            <div className="admin-card" style={{ padding: 16 }}><small style={{ color: '#059669' }}>Approved</small><div style={{ fontSize: '1.5rem', fontWeight: 700, color: '#059669' }}>{approvedReviews}</div></div>
           </div>
           <div className="admin-card">
-            <div className="admin-card-header"><h3>All Reviews</h3></div>
+            <div className="admin-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+              <h3 style={{ margin: 0 }}>All Reviews ({filteredReviews.length})</h3>
+              <select className="admin-input" style={{ maxWidth: 180 }} value={reviewFilter} onChange={(e) => setReviewFilter(e.target.value)}>
+                <option value="all">All Reviews</option>
+                <option value="pending">Pending Approval</option>
+                <option value="approved">Approved</option>
+              </select>
+            </div>
+            {selectedReviewIds.length > 0 && (
+              <div style={{ padding: '10px 20px', background: '#eff6ff', borderBottom: '1px solid #bfdbfe', display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <b>{selectedReviewIds.length} selected</b>
+                <button className="admin-btn-sm" onClick={async () => {
+                  try { await bulkReviewAction(selectedReviewIds, 'approve'); showSuccess('Reviews approved'); setSelectedReviewIds([]); loadAll() }
+                  catch (e) { showError(e.message || 'Bulk approve failed') }
+                }}>Approve Selected</button>
+                <button className="admin-btn-sm" onClick={async () => {
+                  try { await bulkReviewAction(selectedReviewIds, 'reject'); showSuccess('Reviews hidden'); setSelectedReviewIds([]); loadAll() }
+                  catch (e) { showError(e.message || 'Bulk reject failed') }
+                }}>Unapprove Selected</button>
+                <button className="admin-btn-sm del" onClick={async () => {
+                  if (!window.confirm(`Delete ${selectedReviewIds.length} selected review(s)?`)) return
+                  try { await bulkReviewAction(selectedReviewIds, 'delete'); showSuccess('Reviews deleted'); setSelectedReviewIds([]); loadAll() }
+                  catch (e) { showError(e.message || 'Bulk delete failed') }
+                }}>Delete Selected</button>
+                <button className="btn-link" onClick={() => setSelectedReviewIds([])}>Clear</button>
+              </div>
+            )}
             <div className="admin-table-wrap">
               <table className="admin-table">
                 <thead>
-                  <tr><th>Product</th><th>Name</th><th>Rating</th><th>Body</th><th>Actions</th></tr>
+                  <tr>
+                    <th style={{ width: 32 }}>
+                      <input
+                        type="checkbox"
+                        checked={filteredReviews.length > 0 && selectedReviewIds.length === filteredReviews.length}
+                        onChange={(e) => setSelectedReviewIds(e.target.checked ? filteredReviews.map((r) => r.id) : [])}
+                        aria-label="Select all reviews"
+                      />
+                    </th>
+                    <th>Product</th><th>Reviewer</th><th>Rating</th><th>Review &amp; Photo</th><th>Status</th><th>Actions</th>
+                  </tr>
                 </thead>
                 <tbody>
-                  {reviews.map((r) => (
+                  {filteredReviews.map((r) => (
                     <tr key={r.id}>
-                      <td>#{r.productId}</td>
-                      <td>{r.displayName}</td>
-                      <td>{'★'.repeat(r.rating)}${'☆'.repeat(5 - r.rating)}</td>
-                      <td>{r.body}</td>
                       <td>
-                        <button className="admin-btn-sm" onClick={() => openView('reviews', r.id)}>View</button>
-                        <button className="admin-btn-sm del" onClick={() => openDelete('reviews', r.id, r.displayName)}>Delete</button>
+                        <input
+                          type="checkbox"
+                          checked={selectedReviewIds.includes(r.id)}
+                          onChange={(e) => setSelectedReviewIds((prev) => e.target.checked ? [...prev, r.id] : prev.filter((x) => x !== r.id))}
+                          aria-label={`Select review ${r.id}`}
+                        />
+                      </td>
+                      <td><b>{r.productTitle || `#${r.productId}`}</b></td>
+                      <td>{r.displayName}</td>
+                      <td style={{ color: '#f59e0b', whiteSpace: 'nowrap' }}>{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</td>
+                      <td>
+                        <div style={{ maxWidth: 300 }}>{r.body}</div>
+                        {r.imageUrl && (
+                          <a href={r.imageUrl} target="_blank" rel="noopener noreferrer" style={{ display: 'inline-block', marginTop: 4 }}>
+                            <img src={r.imageUrl} alt="Review attachment" style={{ width: 42, height: 42, objectFit: 'cover', borderRadius: 6, border: '1px solid #cbd5e1' }} />
+                          </a>
+                        )}
+                      </td>
+                      <td>
+                        <span className={`status-badge ${r.isApproved ? 'delivered' : 'pending'}`}>
+                          {r.isApproved ? 'Approved' : 'Pending'}
+                        </span>
+                      </td>
+                      <td>
+                        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                          {!r.isApproved ? (
+                            <button
+                              className="admin-btn-sm"
+                              style={{ background: '#ecfdf5', color: '#059669', borderColor: '#a7f3d0' }}
+                              onClick={async () => {
+                                try { await approveAdminReview(r.id); showSuccess('Review approved'); loadAll() }
+                                catch (e) { showError(e.message || 'Failed to approve') }
+                              }}
+                            >
+                              Approve
+                            </button>
+                          ) : (
+                            <button
+                              className="admin-btn-sm"
+                              onClick={async () => {
+                                try { await rejectAdminReview(r.id); showSuccess('Review hidden'); loadAll() }
+                                catch (e) { showError(e.message || 'Failed to reject') }
+                              }}
+                            >
+                              Unapprove
+                            </button>
+                          )}
+                          <button className="admin-btn-sm" onClick={() => openView('reviews', r.id)}>View</button>
+                          <button className="admin-btn-sm del" onClick={() => openDelete('reviews', r.id, r.displayName)}>Delete</button>
+                        </div>
                       </td>
                     </tr>
                   ))}
-                  {reviews.length === 0 && <tr><td colSpan={5} className="admin-empty">No reviews yet</td></tr>}
+                  {filteredReviews.length === 0 && <tr><td colSpan={6} className="admin-empty">No matching reviews</td></tr>}
                 </tbody>
               </table>
             </div>
           </div>
 
-          {openModal && openModal.entity === 'reviews' && openModal.type === 'view' && (
+          {vr && (
             <Modal open={true} onClose={closeModals} title="Review Details">
               <div className="admin-view-details">
-                <p><strong>ID:</strong> {findReview(openModal.id)?.id}</p>
-                <p><strong>Product #:</strong> {findReview(openModal.id)?.productId}</p>
-                <p><strong>Name:</strong> {findReview(openModal.id)?.displayName}</p>
-                <p><strong>Rating:</strong> {'★'.repeat(findReview(openModal.id)?.rating)}${'☆'.repeat(5 - (findReview(openModal.id)?.rating || 0))}</p>
-                <p><strong>Body:</strong> {findReview(openModal.id)?.body}</p>
-                <p><strong>Created:</strong> {findReview(openModal.id)?.createdAt}</p>
+                <p><strong>Product:</strong> {vr.productTitle || `#${vr.productId}`}</p>
+                <p><strong>Name:</strong> {vr.displayName}</p>
+                <p><strong>Rating:</strong> {'★'.repeat(vr.rating)}{'☆'.repeat(5 - (vr.rating || 0))}</p>
+                <p><strong>Status:</strong> {vr.isApproved ? 'Approved' : 'Pending Approval'}</p>
+                <p><strong>Body:</strong> {vr.body}</p>
+                {vr.imageUrl && <p><img src={vr.imageUrl} alt="Review photo" style={{ maxWidth: 160, borderRadius: 8, border: '1px solid #cbd5e1' }} /></p>}
               </div>
               <div className="modal-actions">
                 <button className="btn-link" onClick={closeModals}>Close</button>
@@ -1077,6 +1617,35 @@ export default function AdminDashboard() {
             </Modal>
           )}
         </>
+        )
+      })()}
+
+      {/* ───────────────────── PAYMENTS ───────────────────── */}
+      {tab === 'payments' && (
+        <PaymentsManager showError={showError} />
+      )}
+
+      {/* ───────────────────── FULFILLMENT ───────────────────── */}
+      {tab === 'fulfillment' && (
+        <FulfillmentManager
+          onOpenOrder={(orderId) => { setTab('orders'); openView('orders', orderId) }}
+          showSuccess={showSuccess}
+          showError={showError}
+        />
+      )}
+
+      {/* ───────────────────── EMAIL CENTER ───────────────────── */}
+      {tab === 'emails' && (
+        <EmailCenterManager
+          onOpenSettings={() => setTab('settings')}
+          showSuccess={showSuccess}
+          showError={showError}
+        />
+      )}
+
+      {/* ───────────────────── REPORTS ───────────────────── */}
+      {tab === 'reports' && (
+        <ReportsManager showError={showError} />
       )}
 
       {/* ───────────────────── MENUS ───────────────────── */}
@@ -1241,7 +1810,7 @@ export default function AdminDashboard() {
 
 /* ───────────────────── Product Form Modal ───────────────────── */
 
-function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
+function ProductForm({ mode, data, categories = [], brands = [], onSave, onCancel }) {
   const rawImages = data?.images?.length ? data.images : (data?.image ? [data.image] : [])
   const initialImages = rawImages
     .map((img, i) => {
@@ -1256,6 +1825,7 @@ function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
     .filter((img) => Boolean(img.url))
   const [form, setForm] = useState({
     title: data?.title || '',
+    sku: data?.sku || '',
     description: data?.description || '',
     price: data?.price ? String(data.price) : '',
     oldPrice: data?.oldPrice ? String(data.oldPrice) : '',
@@ -1266,12 +1836,20 @@ function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
     videoUrl: data?.videoUrl || '',
     categorySlug: data?.categorySlug || '',
     categorySlugs: Array.isArray(data?.categorySlugs) ? data.categorySlugs : (data?.categorySlug ? [data.categorySlug] : []),
+    brandId: data?.brandId ? String(data.brandId) : '',
     colors: (data?.colors ?? []).map((c) => ({ name: c.name || '', hex: c.hex || '#000000' })),
     sizes: (data?.sizes ?? []).slice(),
     tiers: (data?.priceTiers ?? []).map((t) => ({ minQty: String(t.minQty), price: String(t.price) })),
+    variantPrices: (data?.variantPrices ?? []).map((v) => ({ size: v.size || '', color: v.color || '', price: String(v.price ?? '') })),
   })
+  const { settings: storeSettings } = useSettings()
+  const recW = Number(storeSettings?.['images.recommended_width'] || 800)
+  const recH = Number(storeSettings?.['images.recommended_height'] || 800)
+  const strictImg = storeSettings?.['images.strict_validation'] === 'true'
   const [images, setImages] = useState(initialImages)
   const [queuedFiles, setQueuedFiles] = useState([]) // [{ file, preview }] for create mode
+  const [brandQuery, setBrandQuery] = useState('')
+  const [brandOpen, setBrandOpen] = useState(false)
   const [err, setErr] = useState('')
   const [submitting, setSubmitting] = useState(false)
 
@@ -1318,6 +1896,7 @@ function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
       const payload = {
         id: data?.id,
         title: form.title.trim(),
+        sku: (form.sku || '').trim() || null,
         description: form.description.trim(),
         price: Number(form.price),
         oldPrice: form.oldPrice ? Number(form.oldPrice) : 0,
@@ -1329,8 +1908,14 @@ function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
         queuedFiles: queuedFiles.map((q) => q.file),
         categorySlug: form.categorySlug.trim(),
         categorySlugs: Array.from(new Set([form.categorySlug.trim(), ...(form.categorySlugs || [])].filter(Boolean))),
+        BrandId: form.brandId ? Number(form.brandId) : null,
         ColorsJson: JSON.stringify(form.colors.map(c => ({ name: c.name, hex: c.hex }))),
         SizesJson: JSON.stringify(form.sizes),
+        VariantPricesJson: JSON.stringify(
+          form.variantPrices
+            .filter((v) => (v.size || v.color) && Number(v.price) > 0)
+            .map((v) => ({ size: v.size.trim(), color: v.color.trim(), price: Number(v.price) }))
+        ),
         PriceTiersJson: JSON.stringify(
           form.tiers
             .map(t => ({ minQty: Number(t.minQty), price: Number(t.price) }))
@@ -1357,6 +1942,76 @@ function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
           placeholder="e.g. Smart Watch Men Women Fitness Tracker"
           error={err && err.includes('Title') ? 'Title is required' : undefined}
         />
+        <FormField
+          label="SKU (Stock Keeping Unit)" name="sku"
+          value={form.sku} onChange={ch}
+          placeholder="e.g. TR-SW-001 (optional, unique)"
+        />
+        {(() => {
+          const selectedBrand = form.brandId
+            ? (brands.find((b) => String(b.id) === form.brandId) || (data?.brandId && String(data.brandId) === form.brandId ? { id: data.brandId, name: data.brandName, logoUrl: data.brandLogoUrl, isActive: data.brandIsActive } : null))
+            : null
+          const activeBrands = brands.filter((b) => b.isActive && !b.isDeleted && (!brandQuery.trim() || b.name.toLowerCase().includes(brandQuery.trim().toLowerCase())))
+          return (
+            <div className="wp-field" style={{ position: 'relative', marginBottom: 10 }}>
+              <label>Brand (Optional)</label>
+              {selectedBrand ? (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: '8px 12px', border: '1px solid #cbd5e1', borderRadius: 8, background: '#f8fafc' }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                    {selectedBrand.logoUrl && <img src={selectedBrand.logoUrl} alt="" style={{ width: 22, height: 22, borderRadius: 4, objectFit: 'cover' }} />}
+                    <b>{selectedBrand.name}</b>
+                    {selectedBrand.isActive === false && (
+                      <span style={{ background: '#fef3c7', color: '#92400e', fontSize: '0.75rem', padding: '2px 8px', borderRadius: 99, fontWeight: 600 }}>
+                        ⚠ Inactive brand — preserved; pick an active brand or remove
+                      </span>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    className="admin-btn-sm del"
+                    onClick={() => { setForm((prev) => ({ ...prev, brandId: '' })); setBrandQuery('') }}
+                  >
+                    Remove
+                  </button>
+                </div>
+              ) : (
+                <>
+                  <input
+                    type="text"
+                    className="admin-input"
+                    placeholder="Search active brands…"
+                    value={brandQuery}
+                    onFocus={() => setBrandOpen(true)}
+                    onBlur={() => setTimeout(() => setBrandOpen(false), 160)}
+                    onChange={(e) => { setBrandQuery(e.target.value); setBrandOpen(true) }}
+                  />
+                  {brandOpen && (
+                    <div style={{ position: 'absolute', left: 0, right: 0, top: '100%', zIndex: 35, marginTop: 4, maxHeight: 180, overflowY: 'auto', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, boxShadow: '0 10px 25px rgba(15,23,42,0.12)' }}>
+                      {activeBrands.length === 0 ? (
+                        <div style={{ padding: '8px 12px', fontSize: '0.84rem', color: '#64748b' }}>No matching active brands</div>
+                      ) : activeBrands.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onMouseDown={(e) => {
+                            e.preventDefault()
+                            setForm((prev) => ({ ...prev, brandId: String(b.id) }))
+                            setBrandQuery('')
+                            setBrandOpen(false)
+                          }}
+                          style={{ display: 'flex', alignItems: 'center', gap: 10, width: '100%', textAlign: 'left', padding: '8px 12px', border: 0, borderBottom: '1px solid #f1f5f9', background: '#fff', cursor: 'pointer', fontSize: '0.88rem' }}
+                        >
+                          {b.logoUrl ? <img src={b.logoUrl} alt="" style={{ width: 20, height: 20, borderRadius: 4, objectFit: 'cover' }} /> : <span>🏷️</span>}
+                          <span>{b.name}</span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          )
+        })()}
         {categories.length === 0 ? (
           <FormField
             label="Category Slug" name="categorySlug" required
@@ -1468,18 +2123,32 @@ function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 10, marginBottom: 10 }}>
             <div className="wp-field">
-              <label>Upload Product Images (Multiple)</label>
+              <label>Upload Product Images (Multiple — Recommended {recW}×{recH} px{strictImg ? ', minimum enforced' : ''})</label>
               <input
                 type="file"
                 multiple
                 accept="image/jpeg,image/png,image/webp"
                 className="admin-input"
-                onChange={(e) => {
+                onChange={async (e) => {
                   const files = Array.from(e.target.files || [])
-                  if (files.length === 0) return
-                  const added = files.map((file) => ({ file, preview: URL.createObjectURL(file) }))
-                  setQueuedFiles((prev) => [...prev, ...added].slice(0, 10))
-                  e.target.value = ""
+                  for (const file of files) {
+                    const url = URL.createObjectURL(file)
+                    if (strictImg) {
+                      const ok = await new Promise((resolve) => {
+                        const im = new Image()
+                        im.onload = () => resolve(im.naturalWidth >= recW && im.naturalHeight >= recH)
+                        im.onerror = () => resolve(false)
+                        im.src = url
+                      })
+                      if (!ok) {
+                        URL.revokeObjectURL(url)
+                        setErr(`Image "${file.name}" is smaller than the predefined ${recW}×${recH} px minimum.`)
+                        continue
+                      }
+                    }
+                    setQueuedFiles((prev) => [...prev, { file, preview: url }])
+                  }
+                  e.target.value = ''
                 }}
               />
               <small style={{ color: "#64748b" }}>Select up to 10 images (JPG, PNG, WebP). The first image becomes the primary thumbnail.</small>
@@ -1537,6 +2206,76 @@ function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
         <p className="form-hint">Select from predefined sizes or add custom ones.</p>
       </div>
 
+      <div className="admin-form-section">
+        <div className="admin-form-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <span>Size &amp; Color Price Variations (Optional)</span>
+          <button
+            type="button"
+            className="admin-btn-sm"
+            onClick={() => setForm((p) => ({ ...p, variantPrices: [...p.variantPrices, { size: '', color: '', price: '' }] }))}
+          >
+            + Add Variation Price
+          </button>
+        </div>
+        {form.variantPrices.length === 0 ? (
+          <p className="form-hint">Leave empty to use the base price for all sizes and colors.</p>
+        ) : (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            {form.variantPrices.map((vp, idx) => (
+              <div key={idx} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <select
+                  className="admin-input"
+                  style={{ flex: 1, minWidth: 110 }}
+                  value={vp.size}
+                  onChange={(e) => {
+                    const next = [...form.variantPrices]
+                    next[idx] = { ...vp, size: e.target.value }
+                    setForm((p) => ({ ...p, variantPrices: next }))
+                  }}
+                >
+                  <option value="">Any Size</option>
+                  {form.sizes.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+                <select
+                  className="admin-input"
+                  style={{ flex: 1, minWidth: 110 }}
+                  value={vp.color}
+                  onChange={(e) => {
+                    const next = [...form.variantPrices]
+                    next[idx] = { ...vp, color: e.target.value }
+                    setForm((p) => ({ ...p, variantPrices: next }))
+                  }}
+                >
+                  <option value="">Any Color</option>
+                  {form.colors.map((c) => <option key={c.name} value={c.name}>{c.name}</option>)}
+                </select>
+                <input
+                  type="number"
+                  step="0.01"
+                  min="0"
+                  className="admin-input"
+                  style={{ width: 110 }}
+                  placeholder="Price $"
+                  value={vp.price}
+                  onChange={(e) => {
+                    const next = [...form.variantPrices]
+                    next[idx] = { ...vp, price: e.target.value }
+                    setForm((p) => ({ ...p, variantPrices: next }))
+                  }}
+                />
+                <button
+                  type="button"
+                  className="admin-btn-sm del"
+                  onClick={() => setForm((p) => ({ ...p, variantPrices: p.variantPrices.filter((_, i) => i !== idx) }))}
+                >
+                  ✕
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
       <div className="admin-form-actions">
         <button type="button" className="btn-link" onClick={onCancel}>Cancel</button>
         <SubmitButton loading={submitting} disabled={submitting}>
@@ -1550,10 +2289,13 @@ function ProductForm({ mode, data, categories = [], onSave, onCancel }) {
 /* ───────────────────── Category Form Modal ───────────────────── */
 
 function CategoryForm({ mode, data, categories = [], onSave, onCancel }) {
+  const { settings: storeSettings } = useSettings()
+  const recW = Number(storeSettings?.['images.recommended_width'] || 800)
+  const recH = Number(storeSettings?.['images.recommended_height'] || 800)
+  const strictImg = storeSettings?.['images.strict_validation'] === 'true'
   const [form, setForm] = useState({
     name: data?.name || '',
     icon: data?.icon || '📦',
-    sizes: data?.sizesJson ? parseSizes(data.sizesJson) : [],
     discountPercent: data?.discountPercent != null ? String(data.discountPercent) : '0',
     discountActive: Boolean(data?.discountActive),
     parentId: data?.parentId ? String(data.parentId) : '',
@@ -1567,7 +2309,6 @@ function CategoryForm({ mode, data, categories = [], onSave, onCancel }) {
   const [submitting, setSubmitting] = useState(false)
 
   const ch = (e) => setForm({ ...form, [e.target.name]: e.target.value })
-  const onSizesChange = (sizesJson) => setForm({ ...form, sizes: parseSizes(sizesJson) })
 
   const validate = () => {
     const errors = []
@@ -1591,7 +2332,7 @@ function CategoryForm({ mode, data, categories = [], onSave, onCancel }) {
         id: data?.id,
         name: form.name.trim(),
         icon: form.icon.trim() || '📦',
-        sizes: form.sizes,
+        sizes: [],
         discountPercent: Math.max(0, Math.min(100, Number(form.discountPercent || 0))),
         discountActive: Boolean(form.discountActive),
         parentId: form.parentId ? Number(form.parentId) : null,
@@ -1623,7 +2364,7 @@ function CategoryForm({ mode, data, categories = [], onSave, onCancel }) {
         helper="Fallback icon when no image is uploaded"
       />
       <div className="wp-field" style={{ marginBottom: 8 }}>
-        <label>Category Image (Single Image)</label>
+        <label>Category Image (Single Image — Recommended {recW}×{recH} px{strictImg ? ', minimum enforced' : ''})</label>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', padding: 10, border: '1px dashed #cbd5e1', borderRadius: 10, background: '#f8fafc' }}>
           {imagePreview ? (
             <div style={{ position: 'relative', width: 64, height: 64, borderRadius: 8, overflow: 'hidden', border: '1px solid #cbd5e1', background: '#fff', flexShrink: 0 }}>
@@ -1691,12 +2432,6 @@ function CategoryForm({ mode, data, categories = [], onSave, onCancel }) {
           Discount active
         </label>
       </div>
-      <SizeManager
-        value={JSON.stringify(form.sizes)}
-        onChange={onSizesChange}
-        label="Available Sizes"
-      />
-      <p className="form-hint">Select the sizes available for products in this category.</p>
       <div className="admin-form-actions">
         <button type="button" className="btn-link" onClick={onCancel}>Cancel</button>
         <SubmitButton loading={submitting} disabled={submitting}>

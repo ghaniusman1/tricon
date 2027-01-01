@@ -24,12 +24,12 @@ public class PagesController(AppDbContext db) : ControllerBase
         return Ok(p);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpGet("admin/all")]
     public async Task<IActionResult> GetAllAdmin() =>
         Ok(await db.CmsPages.OrderByDescending(p => p.UpdatedAt).ThenBy(p => p.Title).ToListAsync());
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpPost]
     public async Task<IActionResult> Create([FromBody] CmsPage p)
     {
@@ -52,7 +52,7 @@ public class PagesController(AppDbContext db) : ControllerBase
         return Created($"/api/pages/{p.Slug}", p);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpPut("{id:int}")]
     public async Task<IActionResult> Update(int id, [FromBody] CmsPage p)
     {
@@ -79,7 +79,7 @@ public class PagesController(AppDbContext db) : ControllerBase
         return Ok(existing);
     }
 
-    [Authorize(Roles = "Admin")]
+    [Authorize(Roles = "Admin,Editor")]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

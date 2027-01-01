@@ -25,8 +25,12 @@ const navGroups = [
     title: 'Sales & Customers',
     items: [
       { key: 'orders', to: '/admin?tab=orders', label: 'Orders', icon: '🧾' },
+      { key: 'fulfillment', to: '/admin?tab=fulfillment', label: 'Fulfillment', icon: '🚚' },
+      { key: 'payments', to: '/admin?tab=payments', label: 'Payments', icon: '💳' },
+      { key: 'reports', to: '/admin?tab=reports', label: 'Reports', icon: '📉' },
+      { key: 'emails', to: '/admin?tab=emails', label: 'Email Center', icon: '✉️' },
       { key: 'support', to: '/admin?tab=support', label: 'Support & Disputes', icon: '💬' },
-      { key: 'users', to: '/admin?tab=users', label: 'Customers', icon: '👥' },
+      { key: 'users', to: '/admin?tab=users', label: 'Customers & Roles', icon: '👥' },
     ],
   },
   {
@@ -50,7 +54,7 @@ const TAB_TITLES = Object.fromEntries(
   navGroups.flatMap((g) => g.items.map((it) => [it.key, it.label]))
 )
 
-export default function AdminLayout({ children, activeTab, onTabChange }) {
+export default function AdminLayout({ children, activeTab, onTabChange, allowedTabs = null }) {
   const { user, logout } = useAuth()
   const { settings } = useSettings()
   const { search } = useLocation()
@@ -99,10 +103,15 @@ export default function AdminLayout({ children, activeTab, onTabChange }) {
         </div>
 
         <nav className="ams-nav" aria-label="Admin navigation">
-          {navGroups.map((group) => (
+          {navGroups.map((group) => {
+            const visibleItems = Array.isArray(allowedTabs)
+              ? group.items.filter((it) => allowedTabs.includes(it.key))
+              : group.items
+            if (visibleItems.length === 0) return null
+            return (
             <div className="ams-group" key={group.title}>
               <div className="ams-group-title">{group.title}</div>
-              {group.items.map((item) => {
+              {visibleItems.map((item) => {
                 const active = currentTab === item.key
                 return (
                   <button
@@ -118,7 +127,8 @@ export default function AdminLayout({ children, activeTab, onTabChange }) {
                 )
               })}
             </div>
-          ))}
+            )
+          })}
         </nav>
 
         <div className="ams-footer">

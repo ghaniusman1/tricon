@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 const MENU_LOCATIONS = [
   { value: 'header', label: 'Header Navigation (Main)' },
@@ -6,6 +6,45 @@ const MENU_LOCATIONS = [
   { value: 'footer-shop', label: 'Footer — Column 1 (Shop)' },
   { value: 'footer-service', label: 'Footer — Column 2 (Customer Service)' },
   { value: 'footer-about', label: 'Footer — Column 3 (About)' },
+]
+
+const DEFAULT_FOOTER_COLUMNS = [
+  {
+    location: 'footer-shop',
+    name: 'Shop',
+    badge: 'Footer Col 1',
+    items: [
+      { label: 'All products', url: '/products' },
+      { label: 'SuperDeals', url: '/products?deal=1' },
+      { label: 'Best sellers', url: '/products?sort=sold' },
+      { label: 'New arrivals', url: '/products?sort=new' },
+      { label: 'Free shipping', url: '/products?free=1' },
+    ],
+  },
+  {
+    location: 'footer-service',
+    name: 'Customer Service',
+    badge: 'Footer Col 2',
+    items: [
+      { label: 'Help center', url: '/help' },
+      { label: 'Track order', url: '/track-order' },
+      { label: 'Returns & refunds', url: '/returns' },
+      { label: 'Open a dispute', url: '/dispute' },
+      { label: 'Contact us', url: '/contact' },
+    ],
+  },
+  {
+    location: 'footer-about',
+    name: 'About Tricon',
+    badge: 'Footer Col 3',
+    items: [
+      { label: 'About us', url: '/about' },
+      { label: 'Careers', url: '/careers' },
+      { label: 'Sell on Tricon', url: '/sell' },
+      { label: 'Privacy policy', url: '/privacy' },
+      { label: 'Terms of use', url: '/terms' },
+    ],
+  },
 ]
 
 const STORE_LINKS = [
@@ -101,6 +140,35 @@ export default function MenuManager({
   const [subTargetIdx, setSubTargetIdx] = useState(null)
   const [subLabel, setSubLabel] = useState('')
   const [subUrl, setSubUrl] = useState('')
+
+  useEffect(() => {
+    if (selectedId === 'new' && menus.length > 0 && !name && items.length === 0) {
+      const first = menus[0]
+      setSelectedId(first.id)
+      setName(first.name || '')
+      setLocation(first.location || 'header')
+      setIsActive(Boolean(first.isActive))
+      setItems(parseItems(first.itemsJson))
+    }
+  }, [menus])
+
+  const loadTemplateColumn = (tpl) => {
+    setSelectedId('new')
+    setName(tpl.name)
+    setLocation(tpl.location)
+    setIsActive(true)
+    setItems(
+      tpl.items.map((it, idx) => ({
+        label: it.label,
+        url: it.url,
+        sortOrder: idx,
+        newTab: false,
+        children: [],
+      }))
+    )
+    setShowJson(false)
+    setSubTargetIdx(null)
+  }
 
   const loadIntoEditor = (menu) => {
     if (!menu) {
@@ -289,11 +357,24 @@ export default function MenuManager({
             onClick={() => loadIntoEditor(m)}
           >
             <span>{m.name}</span>
-            <small>{m.location}</small>
+            <small>{MENU_LOCATIONS.find((l) => l.value === m.location)?.label || m.location}</small>
             {!m.isActive && <em className="wp-badge-muted">Inactive</em>}
           </button>
         ))}
-        {selectedId === 'new' && (
+        {DEFAULT_FOOTER_COLUMNS.filter((col) => !menus.some((m) => m.location === col.location)).map((col) => (
+          <button
+            key={col.location}
+            type="button"
+            className={`wp-menu-tab${selectedId === 'new' && location === col.location ? ' active' : ''}`}
+            style={{ borderStyle: 'dashed' }}
+            onClick={() => loadTemplateColumn(col)}
+            title={`Create and customize ${col.badge}: ${col.name}`}
+          >
+            <span>+ {col.name}</span>
+            <small>{col.badge} (Default — click to edit)</small>
+          </button>
+        ))}
+        {selectedId === 'new' && !DEFAULT_FOOTER_COLUMNS.some((c) => c.location === location) && (
           <button type="button" className="wp-menu-tab active">+ New Menu</button>
         )}
       </div>

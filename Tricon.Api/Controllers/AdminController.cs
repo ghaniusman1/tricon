@@ -17,7 +17,7 @@ namespace Tricon.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/admin")]
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Admin,Editor")]
 public class AdminController(
     AppDbContext          db,
     UserManager<AppUser>  userManager,
@@ -31,6 +31,7 @@ public class AdminController(
 
     // GET /api/admin/roles
     [HttpGet("roles")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetRoles()
     {
         var roles = await roleManager.Roles
@@ -42,6 +43,7 @@ public class AdminController(
 
     // POST /api/admin/roles
     [HttpPost("roles")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateRole([FromBody] RoleWriteRequest req)
     {
         var name = (req.Name ?? string.Empty).Trim();
@@ -61,6 +63,7 @@ public class AdminController(
 
     // DELETE /api/admin/roles/{id}
     [HttpDelete("roles/{id}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> DeleteRole(string id)
     {
         var role = await roleManager.FindByIdAsync(id);
@@ -83,20 +86,37 @@ public class AdminController(
 
     // GET /api/admin/users
     [HttpGet("users")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> GetUsers()
     {
         var users = await userManager.Users.OrderByDescending(u => u.CreatedAt).ToListAsync();
+        var orderStats = await db.Orders
+            .Where(o => o.UserId != null)
+            .GroupBy(o => o.UserId!)
+            .Select(g => new
+            {
+                UserId = g.Key,
+                OrderCount = g.Count(),
+                TotalSpent = g.Where(x => x.Status != "Cancelled").Sum(x => x.Total),
+                LastOrderAt = g.Max(x => (DateTime?)x.CreatedAt)
+            })
+            .ToDictionaryAsync(x => x.UserId);
+
         var result = new List<object>();
 
         foreach (var u in users)
         {
             var roles = await userManager.GetRolesAsync(u);
             var isLocked = u.LockoutEnd.HasValue && u.LockoutEnd.Value > DateTimeOffset.UtcNow;
+            orderStats.TryGetValue(u.Id, out var st);
             result.Add(new
             {
                 u.Id, u.FullName, u.Email, u.CreatedAt,
                 IsLocked = isLocked,
-                Roles = roles
+                Roles = roles,
+                OrderCount = st?.OrderCount ?? 0,
+                TotalSpent = st?.TotalSpent ?? 0m,
+                LastOrderAt = st?.LastOrderAt
             });
         }
 
@@ -105,6 +125,7 @@ public class AdminController(
 
     // POST /api/admin/users
     [HttpPost("users")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> CreateUser([FromBody] AdminUserCreateRequest req)
     {
         if (string.IsNullOrWhiteSpace(req.FullName))
@@ -144,6 +165,7 @@ public class AdminController(
 
     // PUT /api/admin/users/{id}
     [HttpPut("users/{id}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> UpdateUser(string id, [FromBody] AdminUserUpdateRequest req)
     {
         var user = await userManager.FindByIdAsync(id);
@@ -209,6 +231,7 @@ public class AdminController(
 
     // DELETE /api/admin/users/{id}
     [HttpDelete("users/{id}")]
+    [Authorize(Roles = "Admin")]
     public async Task<IActionResult> DeleteUser(string id)
     {
         var user = await userManager.FindByIdAsync(id);
@@ -276,8 +299,10 @@ public class AdminController(
         return Ok(orders.Select(o => new
         {
             o.Id, o.CustomerName, o.CustomerEmail,
-            o.Total, o.ShippingCost, o.Discount, o.Status, o.CreatedAt,
+            o.Total, o.ShippingCost, o.Discount, o.TaxAmount, o.Status, o.CreatedAt,
             o.PaymentMethod, o.PaymentStatus, o.PaidAt,
+            o.Carrier, o.TrackingNumber,
+            TransactionId = o.StripePaymentIntentId ?? o.StripeSessionId ?? string.Empty,
             ItemCount = o.Items.Count
         }));
     }
@@ -287,7 +312,7 @@ public class AdminController(
     public async Task<IActionResult> GetOrderDetails(int id)
     {
         var order = await db.Orders
-            .Include(o => o.Items).ThenInclude(i => i.Product)
+            .Include(o => o.Items).ThenInclude(i => i.Product).ThenInclude(p => p!.Brand)
             .FirstOrDefaultAsync(o => o.Id == id);
 
         if (order is null) return NotFound(new { message = "Order not found." });
@@ -297,12 +322,16 @@ public class AdminController(
             order.Id, order.UserId,
             order.CustomerName, order.CustomerEmail,
             order.ShippingAddress, order.CouponCode, order.PaymentMethod,
-            order.PaymentStatus, order.PaidAt, order.Discount,
+            order.PaymentStatus, order.PaidAt, order.Discount, order.TaxAmount,
             order.Total, order.ShippingCost, order.Status, order.CreatedAt,
+            order.Carrier, order.TrackingNumber,
+            TransactionId = order.StripePaymentIntentId ?? order.StripeSessionId ?? ($"COD-{order.Id}"),
             Items = order.Items.Select(i => new
             {
                 i.ProductId,
                 Title     = i.Product?.Title,
+                Image     = i.Product?.Image,
+                BrandName = i.Product?.Brand != null && !i.Product.Brand.IsDeleted ? i.Product.Brand.Name : null,
                 i.Size,
                 i.Color,
                 i.Qty,
@@ -310,6 +339,185 @@ public class AdminController(
             })
         });
     }
+
+    // PUT /api/admin/orders/{id}/customer — update customer/shipping info
+    [HttpPut("orders/{id:int}/customer")]
+    public async Task<IActionResult> UpdateOrderCustomer(int id, [FromBody] UpdateOrderCustomerRequest req)
+    {
+        var order = await db.Orders.FindAsync(id);
+        if (order is null) return NotFound(new { message = "Order not found." });
+
+        var prev = new { order.CustomerName, order.CustomerEmail, order.ShippingAddress };
+        if (!string.IsNullOrWhiteSpace(req.CustomerName)) order.CustomerName = req.CustomerName.Trim();
+        if (!string.IsNullOrWhiteSpace(req.CustomerEmail)) order.CustomerEmail = req.CustomerEmail.Trim();
+        if (!string.IsNullOrWhiteSpace(req.ShippingAddress)) order.ShippingAddress = req.ShippingAddress.Trim();
+
+        var (_, actorName, _, _, _) = audit.GetActor();
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            EventType = "CustomerUpdated",
+            Description = "Updated customer & shipping details.",
+            PreviousValue = JsonSerializer.Serialize(prev),
+            NewValue = JsonSerializer.Serialize(new { order.CustomerName, order.CustomerEmail, order.ShippingAddress }),
+            PerformedBy = actorName,
+            IsInternal = true,
+        });
+        await db.SaveChangesAsync();
+        await audit.LogAsync("Updated", "Order", order.Id.ToString(), "Orders", $"Updated customer/address on order #{order.Id}.", prev, new { order.CustomerName, order.CustomerEmail, order.ShippingAddress });
+        return Ok(new { order.Id, order.CustomerName, order.CustomerEmail, order.ShippingAddress });
+    }
+
+    // POST /api/admin/orders/{id}/resend-confirmation
+    [HttpPost("orders/{id:int}/resend-confirmation")]
+    public async Task<IActionResult> ResendOrderConfirmation(int id)
+    {
+        var order = await db.Orders.Include(o => o.Items).ThenInclude(i => i.Product).FirstOrDefaultAsync(o => o.Id == id);
+        if (order is null) return NotFound(new { message = "Order not found." });
+        if (string.IsNullOrWhiteSpace(order.CustomerEmail))
+            return BadRequest(new { message = "Order has no customer email address." });
+
+        var trackUrl = $"{(config["Frontend:Url"] ?? "http://localhost:5173").TrimEnd('/')}/track-order";
+        var tpl = EmailTemplates.OrderPlaced(order.Id, order.CustomerName, order.Total, order.ShippingCost, order.TaxAmount, order.Discount, order.PaymentMethod, trackUrl);
+        await emailService.SendAsync(new EmailMessage([order.CustomerEmail], tpl.Subject, tpl.Html, tpl.Text));
+
+        var (_, actorName, _, _, _) = audit.GetActor();
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            EventType = "NotificationSent",
+            Description = $"Resent order confirmation email to {order.CustomerEmail}.",
+            PerformedBy = actorName,
+            IsInternal = true,
+        });
+        await db.SaveChangesAsync();
+        return Ok(new { message = $"Confirmation email sent to {order.CustomerEmail}." });
+    }
+
+    // POST /api/admin/orders/{id}/refund
+    [HttpPost("orders/{id:int}/refund")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> RefundOrder(int id, [FromBody] RefundOrderRequest? req = null)
+    {
+        var order = await db.Orders.Include(o => o.Items).FirstOrDefaultAsync(o => o.Id == id);
+        if (order is null) return NotFound(new { message = "Order not found." });
+        if (order.PaymentStatus == "Refunded")
+            return BadRequest(new { message = "Order is already refunded." });
+
+        if (string.Equals(order.PaymentMethod, "stripe", StringComparison.OrdinalIgnoreCase))
+        {
+            var secret = config["Stripe:SecretKey"];
+            if (string.IsNullOrWhiteSpace(secret) || secret.StartsWith("sk_test_REPLACE") || string.IsNullOrWhiteSpace(order.StripePaymentIntentId))
+                return BadRequest(new { message = "Stripe refund requires a configured Stripe SecretKey and a valid Stripe PaymentIntentId." });
+
+            Stripe.StripeConfiguration.ApiKey = secret;
+            var refundSvc = new Stripe.RefundService();
+            await refundSvc.CreateAsync(new Stripe.RefundCreateOptions { PaymentIntent = order.StripePaymentIntentId });
+        }
+
+        var (_, actorName, _, _, _) = audit.GetActor();
+        var prevPay = order.PaymentStatus;
+        var prevStatus = order.Status;
+        order.PaymentStatus = "Refunded";
+        if (order.Status != "Cancelled")
+        {
+            order.Status = "Cancelled";
+            foreach (var item in order.Items)
+            {
+                var prod = await db.Products.FindAsync(item.ProductId);
+                if (prod is not null)
+                {
+                    var prevQty = prod.Stock;
+                    prod.Stock += item.Qty;
+                    if (prod.Sold >= item.Qty) prod.Sold -= item.Qty;
+                    db.StockMovements.Add(new StockMovement
+                    {
+                        ProductId = prod.Id,
+                        PreviousQty = prevQty,
+                        QtyChange = item.Qty,
+                        NewQty = prod.Stock,
+                        MovementType = "RefundRestock",
+                        ReferenceOrderId = order.Id,
+                        PerformedBy = actorName,
+                        Reason = req?.Reason ?? $"Order #{order.Id} refunded",
+                    });
+                }
+            }
+        }
+
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            EventType = "Refunded",
+            Description = $"Order refunded ({order.Total:C}). {req?.Reason}".Trim(),
+            PreviousValue = $"{prevStatus} / {prevPay}",
+            NewValue = "Cancelled / Refunded",
+            PerformedBy = actorName,
+            IsInternal = false,
+        });
+        await db.SaveChangesAsync();
+        await audit.LogAsync("Refunded", "Order", order.Id.ToString(), "Orders", $"Refunded order #{order.Id} ({order.Total:C}).", new { prevStatus, prevPay }, new { order.Status, order.PaymentStatus });
+
+        if (!string.IsNullOrWhiteSpace(order.CustomerEmail))
+        {
+            var tpl = EmailTemplates.RefundConfirmed(order.Id, order.CustomerName, order.Total, req?.Reason);
+            var to = order.CustomerEmail;
+            _ = Task.Run(async () => { try { await emailService.SendAsync(new EmailMessage([to], tpl.Subject, tpl.Html, tpl.Text)); } catch { } });
+        }
+
+        return Ok(new { order.Id, order.Status, order.PaymentStatus });
+    }
+
+    public record UpdateOrderCustomerRequest(string? CustomerName, string? CustomerEmail, string? ShippingAddress);
+    public record RefundOrderRequest(string? Reason = null);
+
+    // GET /api/admin/users/{id}/crm
+    [HttpGet("users/{id}/crm")]
+    public async Task<IActionResult> GetUserCrm(string id)
+    {
+        var user = await userManager.FindByIdAsync(id);
+        if (user is null) return NotFound(new { message = "User not found." });
+
+        var orders = await db.Orders
+            .Where(o => o.UserId == id || o.CustomerEmail == user.Email)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync();
+
+        var validOrders = orders.Where(o => o.Status != "Cancelled" && o.PaymentStatus != "Refunded").ToList();
+        var totalSpent = validOrders.Sum(o => o.Total);
+        var aov = validOrders.Count > 0 ? Math.Round(totalSpent / validOrders.Count, 2) : 0m;
+        var noteRow = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == $"crm.notes.{id}");
+
+        return Ok(new
+        {
+            user.Id,
+            user.FullName,
+            user.Email,
+            user.CreatedAt,
+            totalOrders = orders.Count,
+            validOrders = validOrders.Count,
+            refundedOrders = orders.Count(o => o.PaymentStatus == "Refunded"),
+            totalSpent,
+            avgOrderValue = aov,
+            firstPurchaseAt = orders.LastOrDefault()?.CreatedAt,
+            lastPurchaseAt = orders.FirstOrDefault()?.CreatedAt,
+            lastAddress = orders.FirstOrDefault()?.ShippingAddress ?? string.Empty,
+            notes = noteRow?.Value ?? string.Empty,
+            orders = orders.Select(o => new { o.Id, o.Status, o.PaymentStatus, o.PaymentMethod, o.Total, o.CreatedAt }),
+        });
+    }
+
+    [HttpPut("users/{id}/notes")]
+    public async Task<IActionResult> SaveUserNotes(string id, [FromBody] SaveNotesRequest req)
+    {
+        var key = $"crm.notes.{id}";
+        var row = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == key);
+        if (row is null) db.AppSettings.Add(new AppSetting { Key = key, Value = req.Notes ?? string.Empty });
+        else row.Value = req.Notes ?? string.Empty;
+        await db.SaveChangesAsync();
+        return Ok(new { notes = req.Notes ?? string.Empty });
+    }
+    public record SaveNotesRequest(string? Notes);
 
     // PUT /api/admin/orders/{id}/status
     [HttpPut("orders/{id:int}/status")]
@@ -404,6 +612,7 @@ public class AdminController(
     public async Task<IActionResult> GetAdminProducts()
     {
         var products = await db.Products
+            .Include(p => p.Brand)
             .Include(p => p.ProductCategories).ThenInclude(pc => pc.Category)
             .OrderByDescending(p => p.Id)
             .ToListAsync();
@@ -415,9 +624,21 @@ public class AdminController(
     [HttpPost("products")]
     public async Task<IActionResult> CreateProduct([FromBody] ProductWriteRequest req)
     {
+        if (req.BrandId.HasValue)
+        {
+            var brand = await db.Brands.FirstOrDefaultAsync(b => b.Id == req.BrandId.Value && !b.IsDeleted);
+            if (brand is null) return BadRequest(new { message = "Selected brand does not exist." });
+            if (!brand.IsActive) return BadRequest(new { message = $"Brand '{brand.Name}' is inactive and cannot be assigned to a new product." });
+        }
+
+        var sku = string.IsNullOrWhiteSpace(req.Sku) ? null : req.Sku.Trim();
+        if (sku is not null && await db.Products.AnyAsync(p => p.Sku == sku))
+            return BadRequest(new { message = $"SKU '{sku}' is already in use by another product." });
+
         var product = new Product
         {
             Title          = req.Title.Trim(),
+            Sku            = sku,
             Description    = req.Description ?? string.Empty,
             Price          = req.Price,
             OldPrice       = req.OldPrice,
@@ -430,8 +651,10 @@ public class AdminController(
             CategorySlug   = req.CategorySlug.Trim(),
             CategoryName   = await CategoryNameAsync(req.CategorySlug.Trim()),
             Slug           = await UniqueSlugAsync(req.Title.Trim()),
-            PriceTiersJson = NormalizeTiers(req.PriceTiersJson),
-            VideoUrl       = string.IsNullOrWhiteSpace(req.VideoUrl) ? null : req.VideoUrl.Trim()
+            PriceTiersJson    = NormalizeTiers(req.PriceTiersJson),
+            VariantPricesJson = NormalizeTiers(req.VariantPricesJson),
+            VideoUrl          = string.IsNullOrWhiteSpace(req.VideoUrl) ? null : req.VideoUrl.Trim(),
+            BrandId           = req.BrandId
         };
         db.Products.Add(product);
         await db.SaveChangesAsync();
@@ -445,11 +668,25 @@ public class AdminController(
     public async Task<IActionResult> UpdateProduct(int id, [FromBody] ProductWriteRequest req)
     {
         var product = await db.Products
+            .Include(p => p.Brand)
             .Include(p => p.ProductCategories)
             .FirstOrDefaultAsync(p => p.Id == id);
         if (product is null) return NotFound(new { message = "Product not found." });
 
+        if (req.BrandId.HasValue)
+        {
+            var brand = await db.Brands.FirstOrDefaultAsync(b => b.Id == req.BrandId.Value && !b.IsDeleted);
+            if (brand is null) return BadRequest(new { message = "Selected brand does not exist." });
+            if (!brand.IsActive && product.BrandId != req.BrandId.Value)
+                return BadRequest(new { message = $"Brand '{brand.Name}' is inactive and cannot be newly assigned." });
+        }
+
+        var sku = req.Sku is null ? product.Sku : (string.IsNullOrWhiteSpace(req.Sku) ? null : req.Sku.Trim());
+        if (sku is not null && await db.Products.AnyAsync(p => p.Sku == sku && p.Id != id))
+            return BadRequest(new { message = $"SKU '{sku}' is already in use by another product." });
+
         product.Title          = req.Title.Trim();
+        product.Sku            = sku;
         product.Description    = req.Description ?? string.Empty;
         product.Price          = req.Price;
         product.OldPrice       = req.OldPrice;
@@ -465,13 +702,95 @@ public class AdminController(
         product.PriceTiersJson = req.PriceTiersJson is null
             ? product.PriceTiersJson
             : NormalizeTiers(req.PriceTiersJson);
+        product.VariantPricesJson = req.VariantPricesJson is null
+            ? product.VariantPricesJson
+            : NormalizeTiers(req.VariantPricesJson);
         product.VideoUrl       = req.VideoUrl is null
             ? product.VideoUrl
             : (string.IsNullOrWhiteSpace(req.VideoUrl) ? null : req.VideoUrl.Trim());
+        product.BrandId        = req.BrandId;
 
         await db.SaveChangesAsync();
         await SyncProductCategoriesAsync(product, req.CategorySlugs);
         return NoContent();
+    }
+
+    // PUT /api/admin/products/bulk-brand
+    [HttpPut("products/bulk-brand")]
+    public async Task<IActionResult> BulkAssignBrand([FromBody] BulkBrandAssignRequest req)
+    {
+        if (req.ProductIds is null || req.ProductIds.Count == 0)
+            return BadRequest(new { message = "No products selected." });
+
+        if (req.BrandId.HasValue)
+        {
+            var brand = await db.Brands.FirstOrDefaultAsync(b => b.Id == req.BrandId.Value && !b.IsDeleted);
+            if (brand is null) return BadRequest(new { message = "Selected brand does not exist." });
+            if (!brand.IsActive) return BadRequest(new { message = $"Brand '{brand.Name}' is inactive and cannot be assigned." });
+        }
+
+        var products = await db.Products.Where(p => req.ProductIds.Contains(p.Id)).ToListAsync();
+        foreach (var p in products) p.BrandId = req.BrandId;
+        await db.SaveChangesAsync();
+
+        await audit.LogAsync("BulkUpdated", "Product", string.Join(",", req.ProductIds.Take(10)), "Products",
+            $"Bulk assigned BrandId={(req.BrandId?.ToString() ?? "None")} to {products.Count} product(s).");
+        return Ok(new { updated = products.Count });
+    }
+
+    public record BulkBrandAssignRequest(List<int> ProductIds, int? BrandId);
+    public record BulkIdsRequest(List<int> Ids);
+    public record BulkFreeShippingRequest(List<int> ProductIds, bool FreeShipping);
+    public record BulkActionRequest(List<int> Ids, string Action);
+
+    // POST /api/admin/products/bulk-delete
+    [HttpPost("products/bulk-delete")]
+    public async Task<IActionResult> BulkDeleteProducts([FromBody] BulkIdsRequest req)
+    {
+        if (req.Ids is null || req.Ids.Count == 0)
+            return BadRequest(new { message = "No products selected." });
+
+        var referencedIds = (await db.OrderItems
+            .Where(oi => req.Ids.Contains(oi.ProductId))
+            .Select(oi => oi.ProductId)
+            .Distinct()
+            .ToListAsync()).ToHashSet();
+
+        var deletable = await db.Products
+            .Where(p => req.Ids.Contains(p.Id) && !referencedIds.Contains(p.Id))
+            .ToListAsync();
+
+        if (deletable.Count > 0)
+        {
+            var delIds = deletable.Select(p => p.Id).ToList();
+            var images = await db.ProductImages.Where(i => delIds.Contains(i.ProductId)).Select(i => i.Url).ToListAsync();
+            foreach (var url in images)
+            {
+                if (!string.IsNullOrWhiteSpace(url) && url.StartsWith("/api/images/"))
+                    await storage.DeleteAsync(url);
+            }
+            db.Products.RemoveRange(deletable);
+            await db.SaveChangesAsync();
+            await audit.LogAsync("BulkDeleted", "Product", string.Join(",", delIds.Take(10)), "Products",
+                $"Bulk deleted {deletable.Count} product(s); skipped {referencedIds.Count} referenced by orders.");
+        }
+
+        return Ok(new { deleted = deletable.Count, skipped = referencedIds.Count });
+    }
+
+    // PUT /api/admin/products/bulk-free-shipping
+    [HttpPut("products/bulk-free-shipping")]
+    public async Task<IActionResult> BulkToggleFreeShipping([FromBody] BulkFreeShippingRequest req)
+    {
+        if (req.ProductIds is null || req.ProductIds.Count == 0)
+            return BadRequest(new { message = "No products selected." });
+
+        var products = await db.Products.Where(p => req.ProductIds.Contains(p.Id)).ToListAsync();
+        foreach (var p in products) p.FreeShipping = req.FreeShipping;
+        await db.SaveChangesAsync();
+        await audit.LogAsync("BulkUpdated", "Product", string.Join(",", req.ProductIds.Take(10)), "Products",
+            $"Bulk set FreeShipping={req.FreeShipping} on {products.Count} product(s).");
+        return Ok(new { updated = products.Count });
     }
 
     // DELETE /api/admin/products/{id}
@@ -623,6 +942,30 @@ public class AdminController(
         return NoContent();
     }
 
+    // POST /api/admin/categories/bulk-delete
+    [HttpPost("categories/bulk-delete")]
+    public async Task<IActionResult> BulkDeleteCategories([FromBody] BulkIdsRequest req)
+    {
+        if (req.Ids is null || req.Ids.Count == 0)
+            return BadRequest(new { message = "No categories selected." });
+
+        var cats = await db.Categories.Where(c => req.Ids.Contains(c.Id)).ToListAsync();
+        int deleted = 0, skipped = 0;
+        foreach (var cat in cats)
+        {
+            var hasProducts = await db.Products.AnyAsync(p => p.CategorySlug == cat.Slug);
+            var hasChildren = await db.Categories.AnyAsync(c => c.ParentId == cat.Id);
+            if (hasProducts || hasChildren) { skipped++; continue; }
+            db.Categories.Remove(cat);
+            deleted++;
+        }
+        await db.SaveChangesAsync();
+        if (deleted > 0)
+            await audit.LogAsync("BulkDeleted", "Category", string.Join(",", req.Ids.Take(10)), "Categories",
+                $"Bulk deleted {deleted} categories; skipped {skipped}.");
+        return Ok(new { deleted, skipped });
+    }
+
     // ── Coupons ─────────────────────────────────────────────────────────
 
     // GET /api/admin/coupons
@@ -706,6 +1049,30 @@ public class AdminController(
         return NoContent();
     }
 
+    // PUT /api/admin/coupons/bulk-action
+    [HttpPut("coupons/bulk-action")]
+    public async Task<IActionResult> BulkCouponAction([FromBody] BulkActionRequest req)
+    {
+        if (req.Ids is null || req.Ids.Count == 0)
+            return BadRequest(new { message = "No coupons selected." });
+
+        var coupons = await db.Coupons.Where(c => req.Ids.Contains(c.Id)).ToListAsync();
+        var action = (req.Action ?? string.Empty).Trim().ToLowerInvariant();
+        if (action == "activate")
+            foreach (var c in coupons) c.IsActive = true;
+        else if (action == "deactivate")
+            foreach (var c in coupons) c.IsActive = false;
+        else if (action == "delete")
+            db.Coupons.RemoveRange(coupons);
+        else
+            return BadRequest(new { message = "Invalid action. Use activate, deactivate, or delete." });
+
+        await db.SaveChangesAsync();
+        await audit.LogAsync("BulkUpdated", "Coupon", string.Join(",", req.Ids.Take(10)), "Coupons",
+            $"Bulk action '{action}' on {coupons.Count} coupon(s).");
+        return Ok(new { updated = coupons.Count });
+    }
+
     // DELETE /api/admin/coupons/{id}
     [HttpDelete("coupons/{id:int}")]
     public async Task<IActionResult> DeleteCoupon(int id)
@@ -784,21 +1151,46 @@ public class AdminController(
     [HttpGet("reviews")]
     public async Task<IActionResult> GetReviewsAdmin()
     {
-        // Project with COALESCE so legacy NULL UserId/DisplayName/Body never throw
-        // during entity materialization into non-nullable strings.
         var reviews = await db.ProductReviews
             .OrderByDescending(r => r.CreatedAt)
             .Select(r => new
             {
                 r.Id,
                 ProductId = r.ProductId,
+                ProductTitle = db.Products.Where(p => p.Id == r.ProductId).Select(p => p.Title).FirstOrDefault() ?? ("Product #" + r.ProductId),
                 DisplayName = r.DisplayName ?? string.Empty,
                 r.Rating,
                 Body = r.Body ?? string.Empty,
+                ImageUrl = r.ImageUrl ?? string.Empty,
+                r.IsApproved,
                 r.CreatedAt
             })
             .ToListAsync();
         return Ok(reviews);
+    }
+
+    // PUT /api/admin/reviews/{id}/approve
+    [HttpPut("reviews/{id:int}/approve")]
+    public async Task<IActionResult> ApproveReview(int id)
+    {
+        var review = await db.ProductReviews.FindAsync(id);
+        if (review is null) return NotFound(new { message = "Review not found." });
+        review.IsApproved = true;
+        await db.SaveChangesAsync();
+        await RecomputeProductReviewStatsAsync(review.ProductId);
+        return Ok(new { review.Id, review.IsApproved });
+    }
+
+    // PUT /api/admin/reviews/{id}/reject
+    [HttpPut("reviews/{id:int}/reject")]
+    public async Task<IActionResult> RejectReview(int id)
+    {
+        var review = await db.ProductReviews.FindAsync(id);
+        if (review is null) return NotFound(new { message = "Review not found." });
+        review.IsApproved = false;
+        await db.SaveChangesAsync();
+        await RecomputeProductReviewStatsAsync(review.ProductId);
+        return Ok(new { review.Id, review.IsApproved });
     }
 
     // DELETE /api/admin/reviews/{id}
@@ -810,20 +1202,240 @@ public class AdminController(
         var productId = review.ProductId;
         db.ProductReviews.Remove(review);
         await db.SaveChangesAsync();
-
-        var product = await db.Products.FindAsync(productId);
-        if (product is not null)
-        {
-            var stats = await db.ProductReviews
-                .Where(r => r.ProductId == productId)
-                .GroupBy(r => r.ProductId)
-                .Select(g => new { Rating = g.Average(r => r.Rating), Count = g.Count() })
-                .FirstOrDefaultAsync();
-            product.Rating = Math.Round(stats?.Rating ?? 0, 2);
-            product.Reviews = stats?.Count ?? 0;
-            await db.SaveChangesAsync();
-        }
+        await RecomputeProductReviewStatsAsync(productId);
         return NoContent();
+    }
+
+    // PUT /api/admin/reviews/bulk-action
+    [HttpPut("reviews/bulk-action")]
+    public async Task<IActionResult> BulkReviewAction([FromBody] BulkActionRequest req)
+    {
+        if (req.Ids is null || req.Ids.Count == 0)
+            return BadRequest(new { message = "No reviews selected." });
+
+        var reviews = await db.ProductReviews.Where(r => req.Ids.Contains(r.Id)).ToListAsync();
+        var action = (req.Action ?? string.Empty).Trim().ToLowerInvariant();
+        var prodIds = reviews.Select(r => r.ProductId).Distinct().ToList();
+
+        if (action == "approve")
+            foreach (var r in reviews) r.IsApproved = true;
+        else if (action == "reject")
+            foreach (var r in reviews) r.IsApproved = false;
+        else if (action == "delete")
+            db.ProductReviews.RemoveRange(reviews);
+        else
+            return BadRequest(new { message = "Invalid action. Use approve, reject, or delete." });
+
+        await db.SaveChangesAsync();
+        foreach (var pid in prodIds) await RecomputeProductReviewStatsAsync(pid);
+        return Ok(new { updated = reviews.Count });
+    }
+
+    private async Task RecomputeProductReviewStatsAsync(int productId)
+    {
+        var product = await db.Products.FindAsync(productId);
+        if (product is null) return;
+        var stats = await db.ProductReviews
+            .Where(r => r.ProductId == productId && r.IsApproved)
+            .GroupBy(r => r.ProductId)
+            .Select(g => new { Rating = g.Average(r => r.Rating), Count = g.Count() })
+            .FirstOrDefaultAsync();
+        product.Rating = Math.Round(stats?.Rating ?? 0, 2);
+        product.Reviews = stats?.Count ?? 0;
+        await db.SaveChangesAsync();
+    }
+
+    // ── Reports (Payments, Stock, Sales) ─────────────────────────────────
+
+    [HttpGet("reports")]
+    public async Task<IActionResult> GetReports([FromQuery] DateTime? from = null, [FromQuery] DateTime? to = null)
+    {
+        var ordersQuery = db.Orders.AsQueryable();
+        if (from.HasValue) ordersQuery = ordersQuery.Where(o => o.CreatedAt >= from.Value);
+        if (to.HasValue) ordersQuery = ordersQuery.Where(o => o.CreatedAt <= to.Value.AddDays(1));
+
+        var orders = await ordersQuery
+            .Include(o => o.Items).ThenInclude(i => i.Product).ThenInclude(p => p!.Brand)
+            .OrderByDescending(o => o.CreatedAt)
+            .ToListAsync();
+
+        var validOrders = orders.Where(o => o.Status != "Cancelled" && o.PaymentStatus != "Refunded").ToList();
+        var refundedOrders = orders.Where(o => o.PaymentStatus == "Refunded").ToList();
+        var grossRevenue = orders.Where(o => o.Status != "Cancelled").Sum(o => o.Total);
+        var refundedAmount = refundedOrders.Sum(o => o.Total);
+        var totalRevenue = validOrders.Sum(o => o.Total);
+        var totalDiscounts = validOrders.Sum(o => o.Discount);
+        var totalShipping = validOrders.Sum(o => o.ShippingCost);
+        var totalTax = validOrders.Sum(o => o.TaxAmount);
+        var avgOrderValue = validOrders.Count > 0 ? Math.Round(totalRevenue / validOrders.Count, 2) : 0m;
+
+        var dailySeries = validOrders
+            .GroupBy(o => o.CreatedAt.Date)
+            .OrderBy(g => g.Key)
+            .Select(g => new { Date = g.Key.ToString("yyyy-MM-dd"), Revenue = g.Sum(x => x.Total), Orders = g.Count() })
+            .ToList();
+
+        var byBrand = validOrders
+            .SelectMany(o => o.Items)
+            .GroupBy(i => i.Product?.Brand != null && !i.Product.Brand.IsDeleted ? i.Product.Brand.Name : "Unbranded")
+            .Select(g => new { Brand = g.Key, Units = g.Sum(i => i.Qty), Revenue = g.Sum(i => i.Qty * i.UnitPrice) })
+            .OrderByDescending(x => x.Revenue)
+            .ToList();
+
+        var customerGroups = validOrders
+            .GroupBy(o => string.IsNullOrWhiteSpace(o.UserId) ? (o.CustomerEmail ?? "Guest") : o.UserId!)
+            .Select(g => new { Key = g.Key, Name = g.First().CustomerName, Email = g.First().CustomerEmail, Orders = g.Count(), Spent = g.Sum(x => x.Total) })
+            .ToList();
+        var newCustomers = customerGroups.Count(c => c.Orders == 1);
+        var returningCustomers = customerGroups.Count(c => c.Orders > 1);
+        var topCustomers = customerGroups.OrderByDescending(c => c.Spent).Take(10).ToList();
+
+        var paymentByMethod = orders
+            .GroupBy(o => string.IsNullOrWhiteSpace(o.PaymentMethod) ? "cod" : o.PaymentMethod.ToLower())
+            .Select(g => new
+            {
+                Method = g.Key,
+                Orders = g.Count(),
+                TotalAmount = g.Sum(x => x.Total),
+                PaidAmount = g.Where(x => x.PaymentStatus == "Paid").Sum(x => x.Total),
+                PendingAmount = g.Where(x => x.PaymentStatus != "Paid" && x.Status != "Cancelled").Sum(x => x.Total),
+            }).ToList();
+
+        var paymentByStatus = orders
+            .GroupBy(o => string.IsNullOrWhiteSpace(o.PaymentStatus) ? "Pending" : o.PaymentStatus)
+            .Select(g => new { Status = g.Key, Count = g.Count(), Amount = g.Sum(x => x.Total) })
+            .ToList();
+
+        var products = await db.Products.OrderBy(p => p.Stock).ToListAsync();
+        var totalUnits = products.Sum(p => p.Stock);
+        var stockValue = products.Sum(p => p.Stock * p.Price);
+        var lowStock = products.Where(p => p.Stock > 0 && p.Stock <= 5).Select(p => new { p.Id, p.Title, p.Stock, p.Price, Value = p.Stock * p.Price }).ToList();
+        var outOfStock = products.Where(p => p.Stock <= 0).Select(p => new { p.Id, p.Title, p.Stock, p.Price }).ToList();
+        var topProducts = products.OrderByDescending(p => p.Sold).Take(10).Select(p => new { p.Id, p.Title, p.Sold, p.Stock, p.Price, Revenue = p.Sold * p.Price }).ToList();
+
+        return Ok(new
+        {
+            sales = new
+            {
+                totalOrders = orders.Count,
+                activeOrders = validOrders.Count,
+                cancelledOrders = orders.Count(o => o.Status == "Cancelled"),
+                refundedOrders = refundedOrders.Count,
+                grossRevenue,
+                refundedAmount,
+                totalRevenue,
+                totalDiscounts,
+                totalShipping,
+                totalTax,
+                avgOrderValue,
+                dailySeries,
+            },
+            brands = byBrand,
+            customers = new { newCustomers, returningCustomers, topCustomers },
+            payments = new { byMethod = paymentByMethod, byStatus = paymentByStatus },
+            stock = new
+            {
+                totalProducts = products.Count,
+                totalUnits,
+                stockValue,
+                lowStockCount = lowStock.Count,
+                outOfStockCount = outOfStock.Count,
+                lowStock,
+                outOfStock,
+                topProducts,
+            },
+        });
+    }
+
+    // PUT /api/admin/orders/bulk-status
+    [HttpPut("orders/bulk-status")]
+    public async Task<IActionResult> BulkUpdateOrderStatus([FromBody] BulkOrderStatusRequest req)
+    {
+        if (req.OrderIds is null || req.OrderIds.Count == 0)
+            return BadRequest(new { message = "No orders selected." });
+
+        var orders = await db.Orders.Where(o => req.OrderIds.Contains(o.Id)).ToListAsync();
+        int updated = 0;
+        foreach (var order in orders)
+        {
+            if (IsValidTransition(order.Status, req.Status))
+            {
+                order.Status = req.Status;
+                updated++;
+            }
+        }
+        await db.SaveChangesAsync();
+        await audit.LogAsync("BulkUpdated", "Order", string.Join(",", req.OrderIds.Take(10)), "Orders",
+            $"Bulk updated {updated} orders to '{req.Status}'.");
+        return Ok(new { updated, requested = req.OrderIds.Count });
+    }
+
+    // GET /api/admin/payments
+    [HttpGet("payments")]
+    public async Task<IActionResult> GetPaymentsAdmin()
+    {
+        var list = await db.Orders
+            .OrderByDescending(o => o.CreatedAt)
+            .Select(o => new
+            {
+                OrderId = o.Id,
+                o.CustomerName,
+                o.CustomerEmail,
+                Method = string.IsNullOrWhiteSpace(o.PaymentMethod) ? "cod" : o.PaymentMethod,
+                Status = string.IsNullOrWhiteSpace(o.PaymentStatus) ? "Pending" : o.PaymentStatus,
+                OrderStatus = o.Status,
+                Amount = o.Total,
+                o.Discount,
+                o.TaxAmount,
+                TransactionId = o.StripePaymentIntentId ?? o.StripeSessionId ?? ("COD-" + o.Id),
+                o.PaidAt,
+                o.CreatedAt,
+            })
+            .ToListAsync();
+        return Ok(list);
+    }
+
+    public record BulkOrderStatusRequest(List<int> OrderIds, string Status);
+
+    // ── Dynamic Role Permissions ─────────────────────────────────────────
+
+    private static readonly Dictionary<string, string[]> DefaultRolePermissions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["Admin"] = ["dashboard", "products", "categories", "brands", "inventory", "orders", "coupons", "banners", "reviews", "menus", "pages", "users", "reports", "audit", "support", "settings"],
+        ["Editor"] = ["dashboard", "products", "categories", "brands", "inventory", "pages", "menus", "reviews", "banners"],
+        ["Customer"] = [],
+    };
+
+    [HttpGet("role-permissions")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> GetRolePermissions()
+    {
+        var row = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == "auth.role_permissions_json");
+        if (row is not null && !string.IsNullOrWhiteSpace(row.Value))
+        {
+            try
+            {
+                var parsed = JsonSerializer.Deserialize<Dictionary<string, string[]>>(row.Value);
+                if (parsed is not null) return Ok(parsed);
+            }
+            catch { }
+        }
+        return Ok(DefaultRolePermissions);
+    }
+
+    [HttpPut("role-permissions")]
+    [Authorize(Roles = "Admin")]
+    public async Task<IActionResult> SaveRolePermissions([FromBody] Dictionary<string, string[]> perms)
+    {
+        perms["Admin"] = DefaultRolePermissions["Admin"];
+        var json = JsonSerializer.Serialize(perms);
+        var row = await db.AppSettings.FirstOrDefaultAsync(s => s.Key == "auth.role_permissions_json");
+        if (row is null)
+            db.AppSettings.Add(new AppSetting { Key = "auth.role_permissions_json", Value = json });
+        else
+            row.Value = json;
+        await db.SaveChangesAsync();
+        return Ok(perms);
     }
 
     private static string NormalizeTiers(string? json) => string.IsNullOrWhiteSpace(json) ? "[]" : json;
@@ -916,7 +1528,10 @@ public record ProductWriteRequest(
     string CategorySlug,
     string? PriceTiersJson,
     List<string>? CategorySlugs = null,
-    string? VideoUrl = null
+    string? VideoUrl = null,
+    string? VariantPricesJson = null,
+    int? BrandId = null,
+    string? Sku = null
 );
 public record CategoryWriteRequest(string Name, string Icon, List<string>? Sizes, decimal DiscountPercent = 0, bool DiscountActive = false, int? ParentId = null, string? Description = null, int DisplayOrder = 0, string? ImageUrl = null);
 public record CouponWriteRequest(

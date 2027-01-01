@@ -56,13 +56,24 @@ public class Product
     /// <summary>JSON array of {minQty, price} quantity-based discount tiers, sorted by minQty ascending.</summary>
     public string PriceTiersJson { get; set; } = "[]";
 
+    /// <summary>JSON array of {size, color, price} variation-based price overrides.</summary>
+    public string VariantPricesJson { get; set; } = "[]";
+
     /// <summary>SEO-friendly slug, e.g. "wireless-bluetooth-earbuds". Used for pretty product URLs.</summary>
     [Required, MaxLength(200)]
     public string Slug { get; set; } = string.Empty;
 
+    /// <summary>Optional Stock Keeping Unit (SKU) for inventory & catalog tracking.</summary>
+    [MaxLength(64)]
+    public string? Sku { get; set; }
+
     /// <summary>Optional YouTube video URL for product demo.</summary>
     [MaxLength(500)]
     public string? VideoUrl { get; set; }
+
+    /// <summary>Optional assigned Brand ID (nullable for products without a brand).</summary>
+    public int? BrandId { get; set; }
+    public Brand? Brand { get; set; }
 
     public ICollection<ProductCategory> ProductCategories { get; set; } = [];
 }

@@ -5,7 +5,18 @@ import { useSettings } from '../context/SettingsContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useCart } from '../context/CartContext.jsx'
 import { useWishlist } from '../context/WishlistContext.jsx'
+import { useCategories } from '../hooks.js'
 import { getMenus } from '../api/index.js'
+
+function UsFlagIcon() {
+  return (
+    <svg width="18" height="12" viewBox="0 0 18 12" aria-hidden="true" style={{ borderRadius: 2, flexShrink: 0, display: 'inline-block', verticalAlign: 'middle' }}>
+      <rect width="18" height="12" fill="#b22234" />
+      <path d="M0 1.85h18M0 3.7h18M0 5.55h18M0 7.4h18M0 9.25h18M0 11.1h18" stroke="#fff" strokeWidth="0.92" />
+      <rect width="7.2" height="6.46" fill="#3c3b6e" />
+    </svg>
+  )
+}
 
 const DEFAULT_HEADER_MENU = [
   { label: 'Home', url: '/' },
@@ -55,10 +66,24 @@ export default function PublicLayout() {
   const { pathname, search } = useLocation()
   const nav = useNavigate()
   const [query, setQuery] = useState('')
+  const [searchCat, setSearchCat] = useState('')
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [email, setEmail] = useState('')
   const [done, setDone] = useState(false)
   const [menus, setMenus] = useState([])
   const [clickedNavIdx, setClickedNavIdx] = useState(null)
+  const { data: allCategories } = useCategories()
+
+  useEffect(() => {
+    setMobileMenuOpen(false)
+  }, [pathname, search])
+
+  useEffect(() => {
+    if (!mobileMenuOpen) return
+    const onKey = (e) => { if (e.key === 'Escape') setMobileMenuOpen(false) }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [mobileMenuOpen])
 
   useEffect(() => {
     getMenus()
@@ -143,12 +168,21 @@ export default function PublicLayout() {
     }
   }
 
-  const socials = [
-    ['f', 'Facebook', settings?.['social.facebook']],
-    ['ig', 'Instagram', settings?.['social.instagram']],
-    ['x', 'X', settings?.['social.x']],
-    ['▶', 'YouTube', settings?.['social.youtube']],
-  ]
+  const dynamicSocials = (() => {
+    try {
+      const parsed = JSON.parse(settings?.['social.accounts_json'] || '[]')
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.filter((s) => s?.url).map((s) => [s.icon || s.name?.slice(0, 2) || '•', s.name || 'Social', s.url])
+      }
+    } catch { /* fallback below */ }
+    return [
+      ['f', 'Facebook', settings?.['social.facebook']],
+      ['ig', 'Instagram', settings?.['social.instagram']],
+      ['x', 'X', settings?.['social.x']],
+      ['▶', 'YouTube', settings?.['social.youtube']],
+    ]
+  })()
+  const socials = dynamicSocials
 
   const currentUrl = `${pathname}${search}`
   const isActiveLink = (url) => {
@@ -166,58 +200,88 @@ export default function PublicLayout() {
     e.preventDefault()
     const p = new URLSearchParams()
     if (query.trim()) p.set('q', query.trim())
+    if (searchCat) p.set('cat', searchCat)
     nav(`/products?${p.toString()}`)
   }
+
+  const canAccessDashboard = isAdmin || user?.role === 'Editor'
 
   if (loading) return null
 
   return (
     <>
-      <header className="public-header">
+      <header className="public-header amz-header">
         <div className="topbar">
           <div className="container">
-            <span>🇺🇸 Ship to: <b>United States</b> · English · USD</span>
-            <span>{topbarText}</span>
+            <span className="topbar-loc"><UsFlagIcon /> Deliver to <b>United States</b> · English · USD</span>
+            <span className="topbar-promo">{topbarText}</span>
           </div>
         </div>
-        <div className="container head-main">
+        <div className="container head-main amz-head-main">
+          <button
+            type="button"
+            className="mobile-menu-btn"
+            aria-label="Open navigation menu"
+            aria-expanded={mobileMenuOpen}
+            onClick={() => setMobileMenuOpen(true)}
+          >
+            ☰
+          </button>
           <Link to="/" className="logo">
-            {siteLogoUrl ? <img src={siteLogoUrl} alt={siteTitle} style={{ maxHeight: 38, display: 'block' }} /> : siteLogo}
+            {siteLogoUrl ? <img src={siteLogoUrl} alt={siteTitle} style={{ maxHeight: 36, display: 'block' }} /> : siteLogo}
           </Link>
-          <form className="search" onSubmit={handleSearch}>
+          <form className="search amz-search" onSubmit={handleSearch}>
+            <select
+              className="amz-search-cat"
+              aria-label="Search category"
+              value={searchCat}
+              onChange={(e) => setSearchCat(e.target.value)}
+            >
+              <option value="">All</option>
+              {(allCategories || []).map((c) => (
+                <option key={c.slug} value={c.slug}>{c.name}</option>
+              ))}
+            </select>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder={`Search anything on ${siteTitle}...`}
+              placeholder={`Search ${siteTitle}...`}
             />
             <button type="submit" aria-label="Search">🔍</button>
           </form>
           <div className="head-actions">
-            <Link to="/cart" className="act cart" aria-label={`Cart, ${count} items`}>
-              <span className="ic">🛒{count > 0 && <em className="badge">{count}</em>}</span>
-            </Link>
+            {user ? (
+              <>
+                <Link to="/profile" className="act txt" aria-label="My account">
+                  <small>Hello, {user.name?.split(' ')[0] || 'User'}</small><b>Account &amp; Orders</b>
+                </Link>
+                {canAccessDashboard && (
+                  <Link to="/admin" className="act txt" aria-label="Admin dashboard">
+                    <small>{user.role}</small><b>Dashboard</b>
+                  </Link>
+                )}
+                <button type="button" className="act act-signout" onClick={() => { logout(); nav('/signup') }} aria-label="Sign out">Sign out</button>
+              </>
+            ) : (
+              <Link to="/signup" className="act" aria-label="Sign in or register">
+                <span className="txt"><small>Hello, Sign in</small><b>Account &amp; Lists</b></span>
+              </Link>
+            )}
             {user && (
               <Link to="/wishlist" className="act" aria-label={`Wishlist, ${wishCount} items`}>
                 <span className="ic">♥{wishCount > 0 && <em className="badge">{wishCount}</em>}</span>
               </Link>
             )}
-            {user ? (
-              <>
-                <Link to="/profile" className="act txt" aria-label="My account">
-                  <small>Welcome</small><b>{user.name}</b>
-                </Link>
-                {isAdmin && <Link to="/admin" className="act" aria-label="Admin dashboard"><small>Admin</small><b>Dashboard</b></Link>}
-                <button type="button" className="act" onClick={() => { logout(); nav('/signup') }} aria-label="Sign out">Sign out</button>
-              </>
-            ) : (
-              <Link to="/signup" className="act" aria-label="Sign in or register">
-                <span className="txt"><small>Welcome</small><b>Sign in / Register</b></span>
-              </Link>
-            )}
+            <Link to="/cart" className="act cart" aria-label={`Cart, ${count} items`}>
+              <span className="ic">🛒{count > 0 && <em className="badge">{count}</em>}</span>
+            </Link>
           </div>
         </div>
-        <nav className="catnav" aria-label="Main">
+        <nav className="catnav amz-catnav" aria-label="Main">
           <div className="container">
+            <button type="button" className="amz-all-btn" onClick={() => setMobileMenuOpen(true)}>
+              ☰ All
+            </button>
             {navLinks.map((item, idx) => {
               const hasChildren = Array.isArray(item.children) && item.children.length > 0
               const active = idx === activeNavIdx
@@ -247,6 +311,60 @@ export default function PublicLayout() {
           </div>
         </nav>
       </header>
+
+      {/* Left-side slide-out navigation drawer (mobile & All menu) */}
+      {mobileMenuOpen && (
+        <div className="left-drawer-backdrop" onClick={() => setMobileMenuOpen(false)}>
+          <aside className="left-drawer" role="dialog" aria-modal="true" aria-label="Site navigation" onClick={(e) => e.stopPropagation()}>
+            <div className="left-drawer-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <span className="left-drawer-avatar">👤</span>
+                <div>
+                  <div style={{ fontWeight: 700, fontSize: '0.98rem' }}>Hello, {user ? user.name : 'Sign in'}</div>
+                  <div style={{ fontSize: '0.75rem', opacity: 0.85, display: 'flex', alignItems: 'center', gap: 5 }}>
+                    <UsFlagIcon /> United States · USD
+                  </div>
+                </div>
+              </div>
+              <button type="button" className="left-drawer-close" onClick={() => setMobileMenuOpen(false)} aria-label="Close menu">✕</button>
+            </div>
+            <div className="left-drawer-body">
+              <div className="left-drawer-sec">
+                <h4>Navigation</h4>
+                {navLinks.map((item, idx) => (
+                  <SmartLink key={`m-${item.label}-${idx}`} item={item} className="left-drawer-link" onClick={() => { setClickedNavIdx(idx); setMobileMenuOpen(false) }} />
+                ))}
+              </div>
+              {allCategories && allCategories.length > 0 && (
+                <div className="left-drawer-sec">
+                  <h4>Shop by Category</h4>
+                  {allCategories.filter((c) => !c.parentId).map((c) => (
+                    <Link key={c.slug} to={`/products?cat=${c.slug}`} className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>
+                      <span>{c.name}</span>
+                      <span>›</span>
+                    </Link>
+                  ))}
+                </div>
+              )}
+              <div className="left-drawer-sec">
+                <h4>Account &amp; Help</h4>
+                {user ? (
+                  <>
+                    <Link to="/profile" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>My Account &amp; Orders</Link>
+                    <Link to="/wishlist" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Wishlist ({wishCount})</Link>
+                    {canAccessDashboard && <Link to="/admin" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Dashboard ({user.role})</Link>}
+                    <button type="button" className="left-drawer-link" style={{ width: '100%', textAlign: 'left', background: 'none', border: 0 }} onClick={() => { logout(); setMobileMenuOpen(false); nav('/signup') }}>Sign Out</button>
+                  </>
+                ) : (
+                  <Link to="/signup" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Sign In / Register</Link>
+                )}
+                <Link to="/track-order" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Track Order</Link>
+                <Link to="/contact" className="left-drawer-link" onClick={() => setMobileMenuOpen(false)}>Contact Us</Link>
+              </div>
+            </div>
+          </aside>
+        </div>
+      )}
 
       <main className="public-main"><Outlet /></main>
 

@@ -15,7 +15,7 @@ namespace Tricon.Api.Controllers;
 /// </summary>
 [ApiController]
 [Route("api/admin/products/{productId:int}/images")]
-[Authorize(Roles = "Admin")]
+[Authorize(Roles = "Admin,Editor")]
 public class ProductImagesController(
     AppDbContext db,
     IImageStorageService storage) : ControllerBase

@@ -49,7 +49,10 @@ public class ImageUploadTests : SqliteTestBase
 
     private AdminController AdminController(string? role = "Admin", string? userId = "admin-1")
     {
-        var controller = new AdminController(Db, null!, _storage);
+        var audit = new AuditService(Db, new HttpContextAccessor());
+        var email = new Moq.Mock<Tricon.Api.Email.IEmailService>().Object;
+        var config = new Microsoft.Extensions.Configuration.ConfigurationBuilder().Build();
+        var controller = new AdminController(Db, null!, null!, _storage, email, config, audit);
         SetUser(controller, role, userId);
         return controller;
     }
@@ -61,7 +64,7 @@ public class ImageUploadTests : SqliteTestBase
         return controller;
     }
 
-    private CatalogController CreateCatalogController() => new(Db);
+    private CatalogController CreateCatalogController() => new(Db, _storage);
 
     private static void SetUser(ControllerBase controller, string? role, string? userId)
     {
@@ -167,7 +170,7 @@ public class ImageUploadTests : SqliteTestBase
             .OfType<AuthorizeAttribute>()
             .FirstOrDefault();
         Assert.NotNull(attr);
-        Assert.Equal("Admin", attr.Roles);
+        Assert.Contains("Admin", attr.Roles);
     }
 
     [Fact]

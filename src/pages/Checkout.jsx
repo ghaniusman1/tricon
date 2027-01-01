@@ -5,7 +5,7 @@ import { getUnitPrice } from '../utils/pricing.js'
 import { useSettings } from '../context/SettingsContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { money } from '../utils/format.js'
-import { applyCoupon, placeOrder, createCheckoutSession } from '../api/index.js'
+import { applyCoupon, placeOrder, createCheckoutSession, calculateShipping } from '../api/index.js'
 import CouponCard from '../components/CouponCard.jsx'
 
 const payments = [
@@ -77,6 +77,7 @@ export default function Checkout() {
   const navigate = useNavigate()
   const [pay, setPay] = useState('cod')
   const [coupon, setCoupon] = useState(null)
+  const [zoneShipping, setZoneShipping] = useState(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState('')
   const [formErr, setFormErr] = useState({})
@@ -120,12 +121,20 @@ export default function Checkout() {
     return Object.keys(e).length === 0
   }
 
+  useEffect(() => {
+    if (!f.state) { setZoneShipping(null); return }
+    calculateShipping(f.state, total)
+      .then((res) => setZoneShipping(res))
+      .catch(() => setZoneShipping(null))
+  }, [f.state, total])
+
   if (!items.length) return <div className="container empty"><h2>Nothing to checkout</h2><Link to="/products" className="btn-red">Go shopping</Link></div>
 
   const discount = coupon?.discount || 0
   const freeThreshold = Number(get('shipping.free_threshold', '10')) || 0
   const flatRate = Number(get('shipping.flat_rate', '5.99')) || 0
-  const shipping = (coupon?.freeShipping || coupon?.coupon?.freeShipping || total >= freeThreshold) ? 0 : flatRate
+  const baseShipping = zoneShipping ? Number(zoneShipping.shippingCost) : (total >= freeThreshold ? 0 : flatRate)
+  const shipping = (coupon?.freeShipping || coupon?.coupon?.freeShipping) ? 0 : baseShipping
   const taxEnabled = get('tax.enabled', 'false') === 'true'
   const taxRate = taxEnabled ? Math.max(0, Math.min(100, Number(get('tax.rate', '0')) || 0)) : 0
   const taxable = Math.max(0, total - discount)

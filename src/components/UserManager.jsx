@@ -7,14 +7,57 @@ import {
   createAdminRole,
   deleteAdminRole,
   setUserRole,
+  getRolePermissions,
+  saveRolePermissions,
+  getUserCrm,
+  saveUserNotes,
 } from '../api/index.js'
 import Button from './Button.jsx'
+import { money } from '../utils/format.js'
+
+const ALL_MODULES = [
+  ['dashboard', 'Dashboard'],
+  ['products', 'Products'],
+  ['categories', 'Categories'],
+  ['brands', 'Brands'],
+  ['inventory', 'Inventory'],
+  ['orders', 'Orders'],
+  ['coupons', 'Coupons'],
+  ['reviews', 'Reviews'],
+  ['pages', 'Pages'],
+  ['menus', 'Menus'],
+  ['banners', 'Banners'],
+  ['reports', 'Reports'],
+  ['support', 'Support'],
+]
 
 export default function UserManager({ users = [], onReload, showSuccess, showError }) {
   const [roles, setRoles] = useState([])
+  const [rolePerms, setRolePerms] = useState({})
   const [editing, setEditing] = useState(null) // null | { mode: 'create'|'edit', id?, fullName, email, password, role, isLocked }
   const [viewing, setViewing] = useState(null)
+  const [crmData, setCrmData] = useState(null)
+  const [crmNotes, setCrmNotes] = useState('')
   const [showRolesModal, setShowRolesModal] = useState(false)
+
+  const openCrmView = async (u) => {
+    setViewing(u)
+    setCrmData(null)
+    try {
+      const data = await getUserCrm(u.id)
+      setCrmData(data)
+      setCrmNotes(data?.notes || '')
+    } catch { /* fallback to basic user info */ }
+  }
+
+  const exportCustomersCsv = () => {
+    const rows = [['Name', 'Email', 'Role', 'Status', 'Orders', 'TotalSpent', 'Joined'], ...filtered.map((u) => [u.fullName, u.email, (u.roles || ['Customer']).join(', '), u.isLocked ? 'Locked' : 'Active', u.orderCount ?? 0, u.totalSpent ?? 0, u.createdAt])]
+    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+    const a = document.createElement('a')
+    a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+    a.download = `tricon-customers-${new Date().toISOString().slice(0, 10)}.csv`
+    a.click()
+  }
   const [newRoleName, setNewRoleName] = useState('')
   const [search, setSearch] = useState('')
   const [roleFilter, setRoleFilter] = useState('all')
@@ -22,10 +65,11 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
 
   const loadRoles = async () => {
     try {
-      const list = await getAdminRoles()
+      const [list, perms] = await Promise.all([getAdminRoles(), getRolePermissions().catch(() => ({}))])
       setRoles(Array.isArray(list) ? list : [])
+      setRolePerms(perms || {})
     } catch {
-      setRoles([{ id: 'admin', name: 'Admin' }, { id: 'customer', name: 'Customer' }])
+      setRoles([{ id: 'admin', name: 'Admin' }, { id: 'editor', name: 'Editor' }, { id: 'customer', name: 'Customer' }])
     }
   }
 
@@ -153,6 +197,7 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
           <p className="admin-subtitle">Create, edit, lock, or delete accounts and manage user roles.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+          <Button variant="outline" onClick={exportCustomersCsv}>Export CSV</Button>
           <Button variant="outline" onClick={() => setShowRolesModal(!showRolesModal)}>
             🛡️ Manage Roles ({roleNames.length})
           </Button>
@@ -181,11 +226,46 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
             {roles.map((r) => (
               <span key={r.id} className="odv-pills" style={{ alignItems: 'center', background: '#f8fafc', border: '1px solid #e2e8f0', padding: '4px 10px', borderRadius: 99, display: 'inline-flex', gap: 6 }}>
                 <b>{r.name}</b>
-                {r.name !== 'Admin' && r.name !== 'Customer' && (
+                {r.name !== 'Admin' && r.name !== 'Editor' && r.name !== 'Customer' && (
                   <button type="button" onClick={() => handleDeleteRole(r)} style={{ border: 0, background: 'none', color: '#dc2626', cursor: 'pointer', fontWeight: 700 }} title="Delete role">✕</button>
                 )}
               </span>
             ))}
+          </div>
+          <div style={{ marginTop: 14, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
+            <h4 style={{ margin: '0 0 8px' }}>Dynamic Role-Wise Permissions</h4>
+            {roles.filter((r) => r.name !== 'Admin' && r.name !== 'Customer').map((r) => {
+              const current = rolePerms[r.name] || []
+              const toggleMod = (mod) => {
+                const next = current.includes(mod) ? current.filter((x) => x !== mod) : [...current, mod]
+                setRolePerms({ ...rolePerms, [r.name]: next })
+              }
+              return (
+                <div key={r.id} style={{ marginBottom: 10, padding: 10, background: '#f8fafc', borderRadius: 8, border: '1px solid #e2e8f0' }}>
+                  <div style={{ fontWeight: 700, marginBottom: 6 }}>{r.name}</div>
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                    {ALL_MODULES.map(([k, lbl]) => (
+                      <label key={k} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: '0.82rem', cursor: 'pointer' }}>
+                        <input type="checkbox" checked={current.includes(k)} onChange={() => toggleMod(k)} />
+                        <span>{lbl}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              )
+            })}
+            <Button
+              size="sm"
+              variant="primary"
+              onClick={async () => {
+                try {
+                  await saveRolePermissions(rolePerms)
+                  showSuccess?.('Role permissions saved')
+                } catch (e) { showError?.(e.message || 'Failed to save role permissions') }
+              }}
+            >
+              Save Role Permissions
+            </Button>
           </div>
         </div>
       )}
@@ -236,17 +316,47 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
       {viewing && (
         <div className="admin-card wp-menu-editor">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <h3 style={{ margin: 0 }}>User Details</h3>
+            <h3 style={{ margin: 0 }}>Customer CRM Profile: {viewing.fullName || viewing.email}</h3>
             <Button size="sm" variant="ghost" onClick={() => setViewing(null)}>Close</Button>
           </div>
-          <div className="admin-view-details">
-            <p><strong>ID</strong>{viewing.id}</p>
-            <p><strong>Name</strong>{viewing.fullName}</p>
-            <p><strong>Email</strong>{viewing.email}</p>
-            <p><strong>Role</strong>{viewing.roles?.join(', ') || 'Customer'}</p>
-            <p><strong>Status</strong>{viewing.isLocked ? 'Locked' : 'Active'}</p>
-            <p><strong>Joined</strong>{viewing.createdAt ? new Date(viewing.createdAt).toLocaleString() : '—'}</p>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
+            <div className="admin-card" style={{ padding: 12 }}><small style={{ color: '#64748b' }}>Total Orders</small><div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{crmData?.totalOrders ?? viewing.orderCount ?? 0}</div></div>
+            <div className="admin-card" style={{ padding: 12 }}><small style={{ color: '#059669' }}>Total Spent</small><div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#059669' }}>{money(crmData?.totalSpent ?? viewing.totalSpent ?? 0)}</div></div>
+            <div className="admin-card" style={{ padding: 12 }}><small style={{ color: '#2563eb' }}>Avg Order Value</small><div style={{ fontSize: '1.25rem', fontWeight: 700, color: '#2563eb' }}>{money(crmData?.avgOrderValue ?? 0)}</div></div>
+            <div className="admin-card" style={{ padding: 12 }}><small style={{ color: '#64748b' }}>Refunded</small><div style={{ fontSize: '1.25rem', fontWeight: 700 }}>{crmData?.refundedOrders ?? 0}</div></div>
           </div>
+          <div className="admin-view-details" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, background: '#f8fafc', padding: 12, borderRadius: 8 }}>
+            <div><small style={{ color: '#64748b' }}>Email</small><div><b>{viewing.email}</b></div></div>
+            <div><small style={{ color: '#64748b' }}>Last Address</small><div><b>{crmData?.lastAddress || '—'}</b></div></div>
+            <div><small style={{ color: '#64748b' }}>First Purchase</small><div><b>{crmData?.firstPurchaseAt ? new Date(crmData.firstPurchaseAt).toLocaleDateString() : '—'}</b></div></div>
+            <div><small style={{ color: '#64748b' }}>Last Purchase</small><div><b>{crmData?.lastPurchaseAt ? new Date(crmData.lastPurchaseAt).toLocaleDateString() : '—'}</b></div></div>
+          </div>
+          <div className="wp-field">
+            <label>Internal CRM Notes</label>
+            <div style={{ display: 'flex', gap: 8 }}>
+              <input className="admin-input" style={{ flex: 1 }} placeholder="VIP status, preferences, support notes…" value={crmNotes} onChange={(e) => setCrmNotes(e.target.value)} />
+              <Button size="sm" variant="primary" onClick={async () => { try { await saveUserNotes(viewing.id, crmNotes); showSuccess?.('Customer notes saved') } catch (e) { showError?.(e.message || 'Failed') } }}>Save Notes</Button>
+            </div>
+          </div>
+          {crmData?.orders?.length > 0 && (
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead><tr><th>Order #</th><th>Date</th><th>Method</th><th>Payment</th><th>Status</th><th>Total</th></tr></thead>
+                <tbody>
+                  {crmData.orders.map((o) => (
+                    <tr key={o.id}>
+                      <td><b>#{o.id}</b></td>
+                      <td>{new Date(o.createdAt).toLocaleDateString()}</td>
+                      <td style={{ textTransform: 'uppercase' }}>{o.paymentMethod || 'cod'}</td>
+                      <td>{o.paymentStatus}</td>
+                      <td>{o.status}</td>
+                      <td><b>{money(o.total)}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </div>
       )}
 
@@ -264,11 +374,11 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
         <div className="admin-table-wrap">
           <table className="admin-table">
             <thead>
-              <tr><th>User</th><th>Joined</th><th>Role</th><th>Status</th><th>Actions</th></tr>
+              <tr><th>User</th><th>Orders &amp; Spent</th><th>Joined</th><th>Role</th><th>Status</th><th>Actions</th></tr>
             </thead>
             <tbody>
               {filtered.length === 0 ? (
-                <tr><td colSpan={5} className="admin-empty">No users found.</td></tr>
+                <tr><td colSpan={6} className="admin-empty">No users found.</td></tr>
               ) : filtered.map((u) => {
                 const initials = (u.fullName || u.email || '?').trim().charAt(0).toUpperCase()
                 return (
@@ -281,6 +391,10 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
                         <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{u.email}</div>
                       </div>
                     </div>
+                  </td>
+                  <td>
+                    <div style={{ fontWeight: 600 }}>{u.orderCount ?? 0} orders</div>
+                    <div style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 600 }}>${Number(u.totalSpent ?? 0).toFixed(2)}</div>
                   </td>
                   <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}</td>
                   <td>
@@ -295,7 +409,7 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button className="admin-btn-sm" onClick={() => setViewing(u)}>View</button>
+                      <button className="admin-btn-sm" onClick={() => openCrmView(u)}>CRM</button>
                       <button className="admin-btn-sm" onClick={() => startEdit(u)}>Edit</button>
                       <button className="admin-btn-sm del" onClick={() => handleDeleteUser(u)}>Delete</button>
                     </div>

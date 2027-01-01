@@ -54,6 +54,17 @@ const GROUPS = [
     ],
   },
   {
+    id: 'images',
+    title: 'Predefined Image Sizes',
+    icon: '🖼️',
+    description: 'Recommended dimensions and optional strict upload validation for product & category images.',
+    fields: [
+      { key: 'images.recommended_width', label: 'Recommended Width (px)', type: 'number', placeholder: '800' },
+      { key: 'images.recommended_height', label: 'Recommended Height (px)', type: 'number', placeholder: '800' },
+      { key: 'images.strict_validation', label: 'Enforce Minimum Dimensions on Upload', type: 'boolean', helper: 'When enabled, rejects uploaded images smaller than the predefined width/height.' },
+    ],
+  },
+  {
     id: 'social',
     title: 'Social Media',
     icon: '🌐',
@@ -350,6 +361,81 @@ export default function SettingsManager({
                     {f.helper && <small style={{ color: '#6b7280' }}>{f.helper}</small>}
                   </div>
                 ))}
+
+                {activeGroup === 'shipping' && (() => {
+                  let zones = []
+                  try { zones = JSON.parse(draft['shipping.zones_json'] || '[]') } catch { zones = [] }
+                  if (!Array.isArray(zones)) zones = []
+                  const updateZones = (next) => setField('shipping.zones_json', JSON.stringify(next))
+                  return (
+                    <div style={{ marginTop: 14, padding: 14, border: '1px solid #e2e8f0', borderRadius: 10, background: '#f8fafc' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                        <div>
+                          <h4 style={{ margin: 0 }}>US State-Based Shipping Zones</h4>
+                          <small style={{ color: '#64748b' }}>Configure free shipping zones or custom rates for specific US states (e.g. CA, NY, TX).</small>
+                        </div>
+                        <button type="button" className="admin-btn-sm" onClick={() => updateZones([...zones, { name: 'Free Shipping Zone', states: [], flatRate: 0, freeThreshold: 0, isFree: true }])}>+ Add Zone</button>
+                      </div>
+                      {zones.length === 0 ? (
+                        <p style={{ margin: 0, color: '#64748b', fontSize: '0.84rem' }}>No custom state zones configured. Global shipping rate applies to all US states.</p>
+                      ) : zones.map((z, idx) => (
+                        <div key={idx} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, marginBottom: 8 }}>
+                          <div className="admin-form-row">
+                            <div className="wp-field">
+                              <label>Zone Name</label>
+                              <input className="admin-input" value={z.name || ''} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, name: e.target.value }; updateZones(n) }} />
+                            </div>
+                            <div className="wp-field">
+                              <label>US States (comma-separated, e.g. CA, NY, TX)</label>
+                              <input className="admin-input" value={(z.states || []).join(', ')} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, states: e.target.value.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean) }; updateZones(n) }} />
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
+                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem' }}>
+                              <input type="checkbox" checked={Boolean(z.isFree)} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, isFree: e.target.checked }; updateZones(n) }} />
+                              <span>Always Free Shipping</span>
+                            </label>
+                            {!z.isFree && (
+                              <>
+                                <input type="number" className="admin-input" style={{ width: 110 }} placeholder="Flat $" value={z.flatRate ?? 0} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, flatRate: Number(e.target.value) }; updateZones(n) }} />
+                                <input type="number" className="admin-input" style={{ width: 130 }} placeholder="Free over $" value={z.freeThreshold ?? 0} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, freeThreshold: Number(e.target.value) }; updateZones(n) }} />
+                              </>
+                            )}
+                            <button type="button" className="admin-btn-sm del" onClick={() => updateZones(zones.filter((_, i) => i !== idx))}>Remove</button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                })()}
+
+                {activeGroup === 'social' && (() => {
+                  let accounts = []
+                  try { accounts = JSON.parse(draft['social.accounts_json'] || '[]') } catch { accounts = [] }
+                  if (!Array.isArray(accounts)) accounts = []
+                  const updateAccounts = (next) => setField('social.accounts_json', JSON.stringify(next))
+                  return (
+                    <div style={{ marginTop: 14, padding: 14, border: '1px solid #e2e8f0', borderRadius: 10, background: '#f8fafc' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                        <div>
+                          <h4 style={{ margin: 0 }}>Dynamic Social Media Accounts</h4>
+                          <small style={{ color: '#64748b' }}>Add any social media platforms (shown in Footer and Contact Us page).</small>
+                        </div>
+                        <button type="button" className="admin-btn-sm" onClick={() => updateAccounts([...accounts, { name: '', icon: '🔗', url: '' }])}>+ Add Social Account</button>
+                      </div>
+                      {accounts.length === 0 ? (
+                        <p style={{ margin: 0, color: '#64748b', fontSize: '0.84rem' }}>No custom social accounts added yet (using the 4 default fields above).</p>
+                      ) : accounts.map((acc, idx) => (
+                        <div key={idx} style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
+                          <input className="admin-input" style={{ width: 120 }} placeholder="Platform (e.g. TikTok)" value={acc.name || ''} onChange={(e) => { const n = [...accounts]; n[idx] = { ...acc, name: e.target.value }; updateAccounts(n) }} />
+                          <input className="admin-input" style={{ width: 70 }} placeholder="Icon" value={acc.icon || ''} onChange={(e) => { const n = [...accounts]; n[idx] = { ...acc, icon: e.target.value }; updateAccounts(n) }} />
+                          <input className="admin-input" style={{ flex: 1, minWidth: 180 }} placeholder="https://..." value={acc.url || ''} onChange={(e) => { const n = [...accounts]; n[idx] = { ...acc, url: e.target.value }; updateAccounts(n) }} />
+                          <button type="button" className="admin-btn-sm del" onClick={() => updateAccounts(accounts.filter((_, i) => i !== idx))}>✕</button>
+                        </div>
+                      ))}
+                    </div>
+                  )
+                })()}
               </>
             ) : (
               <>

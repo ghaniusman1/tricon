@@ -46,13 +46,31 @@ export const TrackOrder = () => (
         return (
           <div className="track">
             <p className="info-note">
-              Order <b>#{order.id}</b> · Status: <b>{order.status}</b> · Total: <b>{money(order.total)}</b>
+              Order <b>#{order.id}</b> · Status: <b>{order.status}</b>
+              {order.fulfillmentStatus && <> · Fulfillment: <b>{order.fulfillmentStatus}</b></>}
+              {' '}· Total: <b>{money(order.total)}</b>
               {order.trackingNumber && <> · Tracking: <b>{order.carrier ? `${order.carrier} ` : ''}{order.trackingNumber}</b></>}
             </p>
             {isCancelled ? (
               <p className="err">This order has been cancelled.</p>
             ) : (
               <Steps steps={TRACK_STEPS} current={stepIdx} />
+            )}
+            {order.shipments?.length > 0 && (
+              <div style={{ marginTop: 14, display: 'grid', gap: 8 }}>
+                {order.shipments.map((s) => (
+                  <div key={s.id} style={{ padding: 12, borderRadius: 10, border: '1px solid #e2e8f0', background: '#f8fafc', display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <div>
+                      <b>{s.carrier}</b> ({s.service}) {s.trackingNumber ? `· #${s.trackingNumber}` : ''}
+                      <div style={{ fontSize: '0.82rem', color: '#64748b' }}>
+                        {s.shippedAt ? `Shipped: ${new Date(s.shippedAt).toLocaleDateString()}` : ''}
+                        {s.estimatedDeliveryAt ? ` · Est. Delivery: ${new Date(s.estimatedDeliveryAt).toLocaleDateString()}` : ''}
+                      </div>
+                    </div>
+                    <span className={`status-badge ${s.status === 'Delivered' ? 'delivered' : s.status === 'Exception' ? 'cancelled' : 'pending'}`}>{s.status}</span>
+                  </div>
+                ))}
+              </div>
             )}
             {order.timeline?.length > 0 && (
               <ul className="odv-timeline" style={{ marginTop: 14 }}>
@@ -138,6 +156,18 @@ export const Contact = () => {
   const email = get('contact.email', 'support@tricon.com')
   const phone = get('contact.phone', '+1 (800) 123-4567')
   const address = get('contact.address', 'United States')
+  const socialAccounts = (() => {
+    try {
+      const parsed = JSON.parse(get('social.accounts_json', '[]') || '[]')
+      if (Array.isArray(parsed) && parsed.length > 0) return parsed.filter((s) => s?.url)
+    } catch { /* fallback */ }
+    return [
+      { name: 'Facebook', icon: 'f', url: get('social.facebook', '') },
+      { name: 'Instagram', icon: 'ig', url: get('social.instagram', '') },
+      { name: 'X', icon: 'x', url: get('social.x', '') },
+      { name: 'YouTube', icon: '▶', url: get('social.youtube', '') },
+    ].filter((s) => s.url)
+  })()
   const CONTACT_CARDS = [
     ['✉️', 'Email Support', email, 'Average response within 24 hours'],
     ['📞', 'Phone Support', phone, 'Mon–Sat, 9:00 AM – 8:00 PM EST'],
@@ -164,6 +194,21 @@ export const Contact = () => {
               </div>
             </div>
           ))}
+          {socialAccounts.length > 0 && (
+            <div className="contact-v2-card">
+              <span className="contact-v2-ico">🌐</span>
+              <div>
+                <h3>Follow Us</h3>
+                <div className="contact-social-row">
+                  {socialAccounts.map((s) => (
+                    <a key={s.name} href={s.url} target="_blank" rel="noopener noreferrer" className="contact-social-pill" title={s.name}>
+                      <span>{s.icon || '🔗'}</span> {s.name}
+                    </a>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
         </div>
         <div className="contact-v2-form">
           <h2>Send us a message</h2>

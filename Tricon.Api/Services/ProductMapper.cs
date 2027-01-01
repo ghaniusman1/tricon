@@ -35,6 +35,7 @@ public static class ProductMapper
             ? (int)Math.Round((1m - effectivePrice / originalRef) * 100m)
             : p.Discount;
 
+        var activeBrand = p.Brand is not null && !p.Brand.IsDeleted ? p.Brand : null;
         return new ProductDto(
             p.Id,
             p.Title,
@@ -60,7 +61,14 @@ public static class ProductMapper
             catDiscountPct,
             effectivePrice,
             effectiveDiscount,
-            p.VideoUrl
+            p.VideoUrl,
+            ParseJson<VariantPriceDto>(p.VariantPricesJson),
+            activeBrand?.Id,
+            activeBrand?.Name,
+            activeBrand?.Slug,
+            activeBrand?.LogoUrl,
+            activeBrand?.IsActive ?? true,
+            p.Sku
         );
     }
 

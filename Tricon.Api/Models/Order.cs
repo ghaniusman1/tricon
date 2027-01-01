@@ -44,6 +44,9 @@ public class Order
 
     public string Status { get; set; } = "Pending"; // Pending | Processing | Shipped | Delivered | Cancelled
 
+    [MaxLength(40)]
+    public string FulfillmentStatus { get; set; } = "Unfulfilled"; // Unfulfilled | Processing | ReadyToShip | Shipped | InTransit | Delivered | FailedDelivery | Returned
+
     [MaxLength(120)]
     public string? TrackingNumber { get; set; }
 
@@ -60,4 +63,5 @@ public class Order
 
     public ICollection<OrderItem> Items { get; set; } = [];
     public ICollection<OrderTimelineEvent> Timeline { get; set; } = [];
+    public ICollection<Shipment> Shipments { get; set; } = [];
 }
