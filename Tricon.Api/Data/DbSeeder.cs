@@ -460,81 +460,335 @@ public static class DbSeeder
     // ── Application Settings ─────────────────────────────────────────────────
     private static async Task SeedSettingsAsync(AppDbContext db)
     {
-        if (await db.AppSettings.AnyAsync()) return;
+        var existingKeys = (await db.AppSettings.Select(s => s.Key).ToListAsync())
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
 
-        var settings = new[]
+        var defaults = new[]
         {
-            new AppSetting { Key = "site.title",              Value = "Tricon",           ValueType = "string", Description = "Website title shown in header and browser tab" },
-            new AppSetting { Key = "site.tagline",            Value = "Smarter shopping, better living.", ValueType = "string", Description = "Site tagline" },
-            new AppSetting { Key = "site.logo",               Value = "tricon.",          ValueType = "string", Description = "Logo text/brand" },
-            new AppSetting { Key = "site.favicon",            Value = "",                 ValueType = "url", Description = "Favicon URL" },
-            new AppSetting { Key = "site.copyright",          Value = "© {year} Tricon. All rights reserved.", ValueType = "string", Description = "Footer copyright text" },
-            new AppSetting { Key = "site.description",        Value = "Millions of products, great prices and fast, protected delivery to your door.", ValueType = "string", Description = "Site meta description" },
-            new AppSetting { Key = "contact.email",           Value = "support@tricon.com", ValueType = "string", Description = "Contact email" },
-            new AppSetting { Key = "contact.phone",           Value = "+1 (555) 000-0000", ValueType = "string", Description = "Contact phone" },
-            new AppSetting { Key = "contact.address",         Value = "123 Commerce Street, Business City, BC 10001", ValueType = "string", Description = "Contact address" },
-            new AppSetting { Key = "shipping.free_threshold", Value = "10",               ValueType = "number", Description = "Free shipping threshold amount" },
-            new AppSetting { Key = "shipping.return_days",    Value = "30",               ValueType = "number", Description = "Return policy days" },
-            new AppSetting { Key = "currency.code",           Value = "USD",              ValueType = "string", Description = "Default currency code" },
-            new AppSetting { Key = "currency.symbol",         Value = "$",                ValueType = "string", Description = "Default currency symbol" },
-            new AppSetting { Key = "social.facebook",         Value = "",                 ValueType = "url", Description = "Facebook page URL" },
-            new AppSetting { Key = "social.instagram",        Value = "",                 ValueType = "url", Description = "Instagram page URL" },
-            new AppSetting { Key = "social.x",                Value = "",                 ValueType = "url", Description = "X (Twitter) page URL" },
-            new AppSetting { Key = "social.youtube",          Value = "",                 ValueType = "url", Description = "YouTube channel URL" },
-            new AppSetting { Key = "email.welcome_subject",   Value = "Welcome to Tricon!", ValueType = "string", Description = "Welcome email subject" },
-            new AppSetting { Key = "email.order_subject",     Value = "Your Tricon Order Confirmation", ValueType = "string", Description = "Order confirmation email subject" },
+            new AppSetting { Key = "site.title",                  Value = "Tricon Traders", ValueType = "string", Description = "Website title shown in header and browser tab" },
+            new AppSetting { Key = "site.tagline",                Value = "Smarter shopping, better living.", ValueType = "string", Description = "Site tagline" },
+            new AppSetting { Key = "site.logo",                   Value = "tricon.", ValueType = "string", Description = "Logo text/brand" },
+            new AppSetting { Key = "site.logo_url",               Value = "", ValueType = "url", Description = "Logo image URL" },
+            new AppSetting { Key = "site.favicon_url",            Value = "", ValueType = "url", Description = "Favicon image URL" },
+            new AppSetting { Key = "site.copyright",              Value = "© {year} Tricon Traders. All rights reserved.", ValueType = "string", Description = "Footer copyright text" },
+            new AppSetting { Key = "site.description",            Value = "Quality products, transparent pricing, and fast, protected US delivery to your door.", ValueType = "string", Description = "Site meta description" },
+            new AppSetting { Key = "site.timezone",               Value = "America/New_York", ValueType = "string", Description = "Store timezone" },
+            new AppSetting { Key = "site.date_format",            Value = "D MMM, YYYY", ValueType = "string", Description = "Display date format" },
+            new AppSetting { Key = "topbar.text",                 Value = "", ValueType = "string", Description = "Top announcement bar text" },
+            new AppSetting { Key = "footer.payments",             Value = "VISA, MC, PayPal, COD", ValueType = "string", Description = "Accepted payment badges" },
+            new AppSetting { Key = "contact.email",               Value = "support@tricontraders.com", ValueType = "string", Description = "Contact email" },
+            new AppSetting { Key = "contact.phone",               Value = "+1 (800) 555-0199", ValueType = "string", Description = "Contact phone" },
+            new AppSetting { Key = "contact.address",             Value = "123 Commerce Street, New York, NY 10001", ValueType = "string", Description = "Contact address" },
+            new AppSetting { Key = "shipping.free_threshold",     Value = "50", ValueType = "number", Description = "Free shipping threshold amount" },
+            new AppSetting { Key = "shipping.flat_rate",          Value = "5.99", ValueType = "number", Description = "Flat shipping rate" },
+            new AppSetting { Key = "shipping.return_days",        Value = "30", ValueType = "number", Description = "Return policy days" },
+            new AppSetting { Key = "shipping.couriers",           Value = "UPS, USPS, FedEx, DHL, Amazon Logistics, OnTrac", ValueType = "string", Description = "Available shipping couriers" },
+            new AppSetting { Key = "shipping.zones_json",         Value = "[{\"name\":\"Free Shipping States\",\"states\":[\"CA\",\"NY\",\"TX\"],\"flatRate\":0,\"freeThreshold\":0,\"isFree\":true}]", ValueType = "string", Description = "US state-based shipping zones" },
+            new AppSetting { Key = "tax.enabled",                 Value = "false", ValueType = "boolean", Description = "Enable sales tax at checkout" },
+            new AppSetting { Key = "tax.rate",                    Value = "0", ValueType = "number", Description = "Sales tax rate percentage" },
+            new AppSetting { Key = "catalog.show_stock",          Value = "true", ValueType = "boolean", Description = "Show available stock count on product pages" },
+            new AppSetting { Key = "checkout.allow_guest",        Value = "true", ValueType = "boolean", Description = "Allow guest checkout without login" },
+            new AppSetting { Key = "images.recommended_width",    Value = "800", ValueType = "number", Description = "Recommended image width (px)" },
+            new AppSetting { Key = "images.recommended_height",   Value = "800", ValueType = "number", Description = "Recommended image height (px)" },
+            new AppSetting { Key = "images.strict_validation",    Value = "false", ValueType = "boolean", Description = "Enforce minimum image dimensions on upload" },
+            new AppSetting { Key = "auth.session_timeout_minutes", Value = "60", ValueType = "number", Description = "Session timeout in minutes" },
+            new AppSetting { Key = "currency.code",               Value = "USD", ValueType = "string", Description = "Default currency code" },
+            new AppSetting { Key = "currency.symbol",             Value = "$", ValueType = "string", Description = "Default currency symbol" },
+            new AppSetting { Key = "social.accounts_json",        Value = "[]", ValueType = "string", Description = "Dynamic social media accounts JSON" },
+            new AppSetting { Key = "invoice.company_name",        Value = "Tricon Traders", ValueType = "string", Description = "Company name shown on invoices" },
+            new AppSetting { Key = "invoice.logo_url",            Value = "", ValueType = "url", Description = "Invoice logo URL" },
+            new AppSetting { Key = "invoice.company_address",     Value = "123 Commerce Street, New York, NY 10001", ValueType = "string", Description = "Company address on invoices" },
+            new AppSetting { Key = "invoice.company_phone",       Value = "+1 (800) 555-0199", ValueType = "string", Description = "Phone on invoices" },
+            new AppSetting { Key = "invoice.company_email",       Value = "billing@tricontraders.com", ValueType = "string", Description = "Email on invoices" },
+            new AppSetting { Key = "invoice.tax_id",              Value = "", ValueType = "string", Description = "Tax / EIN ID on invoices" },
+            new AppSetting { Key = "invoice.prefix",              Value = "INV-", ValueType = "string", Description = "Invoice number prefix" },
+            new AppSetting { Key = "invoice.show_qr",             Value = "true", ValueType = "boolean", Description = "Show QR code on invoices and packing slips" },
+            new AppSetting { Key = "invoice.footer_note",         Value = "This is a computer-generated invoice and does not require a physical signature or stamp.", ValueType = "string", Description = "Computerized slip note" },
+            new AppSetting { Key = "invoice.thank_you",           Value = "Thank you for shopping with Tricon Traders!", ValueType = "string", Description = "Invoice thank-you line" },
+            new AppSetting { Key = "email.welcome_subject",       Value = "Welcome to Tricon Traders!", ValueType = "string", Description = "Welcome email subject" },
+            new AppSetting { Key = "email.order_subject",         Value = "Your Tricon Traders Order Confirmation", ValueType = "string", Description = "Order confirmation email subject" },
         };
-        await db.AppSettings.AddRangeAsync(settings);
-        await db.SaveChangesAsync();
+
+        var missing = defaults.Where(s => !existingKeys.Contains(s.Key)).ToList();
+        if (missing.Count > 0)
+        {
+            await db.AppSettings.AddRangeAsync(missing);
+            await db.SaveChangesAsync();
+        }
     }
 
     // ── Menus ────────────────────────────────────────────────────────────────
     private static async Task SeedMenusAsync(AppDbContext db)
     {
-        if (await db.Menus.AnyAsync()) return;
-        var headerItems = new[]
+        var existingMenus = await db.Menus.ToListAsync();
+        var byLocation = existingMenus.ToDictionary(m => m.Location, StringComparer.OrdinalIgnoreCase);
+
+        // Upgrade legacy stub footer menu ("footer" pointing to /page/faq) to the 3 structured footer columns
+        if (byLocation.TryGetValue("footer", out var legacyFooter) &&
+            (legacyFooter.ItemsJson.Contains("/page/faq", StringComparison.OrdinalIgnoreCase) ||
+             legacyFooter.ItemsJson.Contains("/page/about", StringComparison.OrdinalIgnoreCase)))
         {
-            new { label = "Home", url = "/" },
-            new { label = "Products", url = "/products" },
-            new { label = "Categories", url = "/categories" },
-            new { label = "About", url = "/page/about" },
-            new { label = "Contact", url = "/page/contact" },
-        };
-        var footerItems = new[]
+            db.Menus.Remove(legacyFooter);
+            byLocation.Remove("footer");
+        }
+
+        // Upgrade legacy header menu if it still points to /page/about
+        if (byLocation.TryGetValue("header", out var existingHeader) &&
+            existingHeader.ItemsJson.Contains("/page/about", StringComparison.OrdinalIgnoreCase))
         {
-            new { label = "About Us", url = "/page/about" },
-            new { label = "Contact", url = "/page/contact" },
-            new { label = "FAQ", url = "/page/faq" },
-            new { label = "Privacy Policy", url = "/page/privacy" },
-        };
-        await db.Menus.AddRangeAsync(
-            new Menu { Location = "header", Name = "Header Navigation", ItemsJson = JsonSerializer.Serialize(headerItems) },
-            new Menu { Location = "footer", Name = "Footer Navigation", ItemsJson = JsonSerializer.Serialize(footerItems) }
-        );
-        await db.SaveChangesAsync();
+            existingHeader.ItemsJson = JsonSerializer.Serialize(new[]
+            {
+                new { label = "Home", url = "/" },
+                new { label = "All Products", url = "/products" },
+                new { label = "Categories", url = "/categories" },
+                new { label = "SuperDeals", url = "/products?deal=1" },
+                new { label = "Best Sellers", url = "/products?sort=sold" },
+                new { label = "Track Order", url = "/track-order" },
+                new { label = "Contact", url = "/contact" },
+            });
+        }
+
+        var toAdd = new List<Menu>();
+
+        if (!byLocation.ContainsKey("header"))
+        {
+            toAdd.Add(new Menu
+            {
+                Location = "header",
+                Name = "Header Navigation",
+                IsActive = true,
+                ItemsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { label = "Home", url = "/" },
+                    new { label = "All Products", url = "/products" },
+                    new { label = "Categories", url = "/categories" },
+                    new { label = "SuperDeals", url = "/products?deal=1" },
+                    new { label = "Best Sellers", url = "/products?sort=sold" },
+                    new { label = "Track Order", url = "/track-order" },
+                    new { label = "Contact", url = "/contact" },
+                }),
+            });
+        }
+
+        if (!byLocation.ContainsKey("footer-shop"))
+        {
+            toAdd.Add(new Menu
+            {
+                Location = "footer-shop",
+                Name = "Shop",
+                IsActive = true,
+                ItemsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { label = "All Products", url = "/products" },
+                    new { label = "Categories", url = "/categories" },
+                    new { label = "SuperDeals", url = "/products?deal=1" },
+                    new { label = "Best Sellers", url = "/products?sort=sold" },
+                    new { label = "New Arrivals", url = "/products?sort=new" },
+                    new { label = "Free Shipping", url = "/products?free=1" },
+                }),
+            });
+        }
+
+        if (!byLocation.ContainsKey("footer-service"))
+        {
+            toAdd.Add(new Menu
+            {
+                Location = "footer-service",
+                Name = "Customer Service",
+                IsActive = true,
+                ItemsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { label = "Help Center & FAQ", url = "/help" },
+                    new { label = "Track Order", url = "/track-order" },
+                    new { label = "Returns & Refunds", url = "/returns" },
+                    new { label = "Open a Dispute", url = "/dispute" },
+                    new { label = "Contact Us", url = "/contact" },
+                }),
+            });
+        }
+
+        if (!byLocation.ContainsKey("footer-about"))
+        {
+            toAdd.Add(new Menu
+            {
+                Location = "footer-about",
+                Name = "About Tricon Traders",
+                IsActive = true,
+                ItemsJson = JsonSerializer.Serialize(new[]
+                {
+                    new { label = "About Us", url = "/about" },
+                    new { label = "Careers", url = "/careers" },
+                    new { label = "Sell on Tricon Traders", url = "/sell" },
+                    new { label = "Privacy Policy", url = "/privacy" },
+                    new { label = "Terms of Use", url = "/terms" },
+                }),
+            });
+        }
+
+        if (toAdd.Count > 0)
+            await db.Menus.AddRangeAsync(toAdd);
+        if (db.ChangeTracker.HasChanges())
+            await db.SaveChangesAsync();
     }
 
     // ── CMS Pages ────────────────────────────────────────────────────────────
     private static async Task SeedPagesAsync(AppDbContext db)
     {
-        if (await db.CmsPages.AnyAsync()) return;
-        var aboutBlocks = new object[]
+        var existingPages = (await db.CmsPages.ToListAsync())
+            .ToDictionary(p => p.Slug, StringComparer.OrdinalIgnoreCase);
+
+        // Remove legacy "faq" stub if present (Help Center / FAQs lives at /help)
+        if (existingPages.TryGetValue("faq", out var legacyFaq) &&
+            legacyFaq.ContentJson.Contains("Coming soon.", StringComparison.OrdinalIgnoreCase))
         {
-            new { type = "heading", props = new { text = "About Tricon" } },
-            new { type = "paragraph", props = new { text = "Tricon is your one-stop shop for quality products at great prices." } },
-        };
-        var contactBlocks = new object[]
+            db.CmsPages.Remove(legacyFaq);
+            existingPages.Remove("faq");
+        }
+
+        static string PageJson(params object[] blocks) =>
+            JsonSerializer.Serialize(new { columns = 1, blocks });
+
+        var defaults = new[]
         {
-            new { type = "heading", props = new { text = "Contact Us" } },
-            new { type = "paragraph", props = new { text = "Email: support@tricon.com | Phone: +1 (555) 000-0000" } },
+            new CmsPage
+            {
+                Slug = "about",
+                Title = "About Us",
+                MetaDescription = "Smarter shopping, better living — learn about Tricon Traders.",
+                IsPublished = true,
+                ContentJson = PageJson(
+                    new { type = "heading", props = new { level = "h2", text = "Built for Everyday Value", align = "left" } },
+                    new { type = "paragraph", props = new { text = "Tricon Traders brings quality products, transparent pricing, and fast, protected US delivery together in one place.", align = "left" } },
+                    new { type = "mission_vision", props = new { missionTitle = "Our Mission", missionText = "Deliver quality products across the United States with transparent pricing, fast shipping, and reliable buyer protection.", visionTitle = "Our Vision", visionText = "To be the most trusted online marketplace where everyday shoppers and quality brands thrive together.", imageUrl = "" } },
+                    new { type = "stats", props = new { items = "US Wide | Fast Shipping\n30 Days | Easy Returns\n24/7 | Customer Support" } },
+                    new { type = "callout", props = new { title = "Buyer Protection", text = "Every order is covered by our 100% money-back guarantee.", tone = "info" } }
+                ),
+            },
+            new CmsPage
+            {
+                Slug = "help",
+                Title = "Help Center & FAQs",
+                MetaDescription = "Quick answers to the most common questions about orders, shipping, and returns.",
+                IsPublished = true,
+                ContentJson = PageJson(
+                    new
+                    {
+                        type = "faq",
+                        props = new
+                        {
+                            items = new[]
+                            {
+                                new { q = "How do I place an order?", a = "Add items to your cart, open the cart and press Checkout. Enter your shipping details and choose a payment method." },
+                                new { q = "Which payment methods do you accept?", a = "We accept major credit and debit cards via Stripe as well as Cash on Delivery (COD) in supported areas." },
+                                new { q = "How long does US delivery take?", a = "Standard US delivery arrives in 3–7 business days depending on your state and selected shipping method." },
+                                new { q = "How can I track my order?", a = "Visit our Track Order page and enter your order number and checkout email, or scan the QR code on your invoice." },
+                                new { q = "What if my item arrives damaged or incorrect?", a = "Open a dispute within 30 days of delivery and our resolution team will arrange a refund or replacement." },
+                            }
+                        }
+                    }
+                ),
+            },
+            new CmsPage
+            {
+                Slug = "returns",
+                Title = "Returns & Refunds Policy",
+                MetaDescription = "Easy 30-day returns and fast refunds to your original payment method.",
+                IsPublished = true,
+                ContentJson = PageJson(
+                    new { type = "heading", props = new { level = "h2", text = "Return Policy", align = "left" } },
+                    new { type = "list", props = new { ordered = false, items = "Items can be returned within 30 days of delivery.\nProducts must be unused and in original packaging.\nRefunds are issued to your original payment method within 5–7 business days after inspection." } },
+                    new { type = "heading", props = new { level = "h2", text = "How to Return an Item", align = "left" } },
+                    new { type = "list", props = new { ordered = true, items = "Open a dispute or contact support with your order number.\nReceive your return authorization and shipping instructions.\nShip the item back and track your refund." } },
+                    new { type = "button", props = new { label = "Open a Dispute", url = "/dispute", style = "primary", align = "left" } }
+                ),
+            },
+            new CmsPage
+            {
+                Slug = "privacy",
+                Title = "Privacy Policy",
+                MetaDescription = "How Tricon Traders collects, uses, and protects your personal information.",
+                IsPublished = true,
+                ContentJson = PageJson(
+                    new { type = "heading", props = new { level = "h2", text = "Information We Collect", align = "left" } },
+                    new { type = "paragraph", props = new { text = "We collect account details, shipping addresses, order history, and essential session data needed to fulfill your orders.", align = "left" } },
+                    new { type = "heading", props = new { level = "h2", text = "How We Use Your Data", align = "left" } },
+                    new { type = "paragraph", props = new { text = "Your information is used strictly to process orders, provide customer support, prevent fraud, and send order notifications.", align = "left" } },
+                    new { type = "heading", props = new { level = "h2", text = "Data Sharing & Rights", align = "left" } },
+                    new { type = "paragraph", props = new { text = "We never sell your personal data. Information is shared only with payment processors and shipping carriers required to deliver your order.", align = "left" } }
+                ),
+            },
+            new CmsPage
+            {
+                Slug = "terms",
+                Title = "Terms of Use",
+                MetaDescription = "Terms and conditions for shopping on Tricon Traders.",
+                IsPublished = true,
+                ContentJson = PageJson(
+                    new { type = "heading", props = new { level = "h2", text = "Using Tricon Traders", align = "left" } },
+                    new { type = "paragraph", props = new { text = "By accessing or purchasing from Tricon Traders, you agree to provide accurate account and shipping information and comply with these terms.", align = "left" } },
+                    new { type = "heading", props = new { level = "h2", text = "Orders, Pricing & Returns", align = "left" } },
+                    new { type = "paragraph", props = new { text = "All prices are listed in USD. Orders are confirmed once payment is authorized or COD is verified, and eligible returns follow our 30-day return policy.", align = "left" } }
+                ),
+            },
+            new CmsPage
+            {
+                Slug = "careers",
+                Title = "Careers",
+                MetaDescription = "Join Tricon Traders and help build a modern US eCommerce experience.",
+                IsPublished = true,
+                ContentJson = PageJson(
+                    new { type = "heading", props = new { level = "h2", text = "Work With Us", align = "left" } },
+                    new { type = "paragraph", props = new { text = "We are always looking for talented engineers, customer support specialists, and operations leaders across the United States.", align = "left" } },
+                    new { type = "list", props = new { ordered = false, items = "Frontend & Full-Stack Engineers (Remote · US)\nCustomer Experience Specialists (Remote · US)\nSupply Chain & Fulfillment Coordinators (Remote · US)" } },
+                    new { type = "button", props = new { label = "Apply via Contact Page", url = "/contact", style = "primary", align = "left" } }
+                ),
+            },
+            new CmsPage
+            {
+                Slug = "sell",
+                Title = "Sell on Tricon Traders",
+                MetaDescription = "Reach buyers nationwide and grow your brand with our seller tools.",
+                IsPublished = true,
+                ContentJson = PageJson(
+                    new { type = "list", props = new { ordered = false, items = "Competitive commission structure and fast settlements\nBuilt-in inventory, order fulfillment, and analytics tools\nVerified checkout and buyer protection to build customer trust" } }
+                ),
+            },
+            new CmsPage
+            {
+                Slug = "contact",
+                Title = "Get in touch with Tricon Traders",
+                MetaDescription = "Have a question about your order, shipping, or products? Send us a message and our US support team will reply promptly.",
+                IsPublished = true,
+                ContentJson = PageJson()
+            },
         };
-        await db.CmsPages.AddRangeAsync(
-            new CmsPage { Slug = "about", Title = "About Us", MetaDescription = "About Tricon", ContentJson = JsonSerializer.Serialize(aboutBlocks) },
-            new CmsPage { Slug = "contact", Title = "Contact", MetaDescription = "Contact Tricon", ContentJson = JsonSerializer.Serialize(contactBlocks) },
-            new CmsPage { Slug = "faq", Title = "FAQ", MetaDescription = "Frequently asked questions", ContentJson = JsonSerializer.Serialize(new object[]{ new { type = "paragraph", props = new { text = "Coming soon." } } }) },
-            new CmsPage { Slug = "privacy", Title = "Privacy Policy", MetaDescription = "Privacy policy", ContentJson = JsonSerializer.Serialize(new object[]{ new { type = "paragraph", props = new { text = "Your privacy matters." } } }) }
-        );
-        await db.SaveChangesAsync();
+
+        var toAdd = new List<CmsPage>();
+        foreach (var page in defaults)
+        {
+            if (!existingPages.TryGetValue(page.Slug, out var current))
+            {
+                toAdd.Add(page);
+            }
+            else if (
+                current.ContentJson.Contains("Tricon is your one-stop shop", StringComparison.OrdinalIgnoreCase) ||
+                current.ContentJson.Contains("Your privacy matters.", StringComparison.OrdinalIgnoreCase) ||
+                current.ContentJson.Contains("Coming soon.", StringComparison.OrdinalIgnoreCase) ||
+                current.ContentJson.Contains("+1 (555) 000-0000", StringComparison.OrdinalIgnoreCase)
+            )
+            {
+                current.Title = page.Title;
+                current.MetaDescription = page.MetaDescription;
+                current.ContentJson = page.ContentJson;
+                current.IsPublished = true;
+                current.UpdatedAt = DateTime.UtcNow;
+            }
+        }
+
+        if (toAdd.Count > 0)
+            await db.CmsPages.AddRangeAsync(toAdd);
+        if (db.ChangeTracker.HasChanges())
+            await db.SaveChangesAsync();
     }
 
     // ── Helper ───────────────────────────────────────────────────────────────

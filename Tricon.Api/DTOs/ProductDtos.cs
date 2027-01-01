@@ -52,7 +52,10 @@ public record ProductDto(
     string?       BrandSlug = null,
     string?       BrandLogoUrl = null,
     bool          BrandIsActive = true,
-    string?       Sku = null
+    string?       Sku = null,
+    bool          IsHot = false,
+    bool          IsFeatured = false,
+    bool          IsNew = false
 );
 
 public record VariantPriceDto(

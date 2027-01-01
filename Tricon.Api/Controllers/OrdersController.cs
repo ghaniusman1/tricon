@@ -273,6 +273,7 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
 
         var normalized = email.Trim().ToLowerInvariant();
         var order = await db.Orders
+            .Include(o => o.Items).ThenInclude(i => i.Product)
             .Include(o => o.Timeline)
             .Include(o => o.Shipments)
             .AsNoTracking()
@@ -292,18 +293,40 @@ public class OrdersController(AppDbContext db, AuditService audit, IEmailService
             .Select(s => new { s.Id, s.Carrier, s.Service, s.TrackingNumber, s.Status, s.ShippedAt, s.EstimatedDeliveryAt, s.DeliveredAt })
             .ToList();
 
+        var items = order.Items
+            .Select(i => new
+            {
+                i.ProductId,
+                Title = i.Product != null ? i.Product.Title : $"Product #{i.ProductId}",
+                i.Qty,
+                i.UnitPrice,
+                i.Size,
+                i.Color
+            })
+            .ToList();
+        var subtotal = items.Sum(i => i.Qty * i.UnitPrice);
+
         return Ok(new
         {
             order.Id,
+            order.CustomerName,
+            order.ShippingAddress,
             order.Status,
             order.FulfillmentStatus,
+            order.PaymentMethod,
             order.PaymentStatus,
+            Subtotal = subtotal,
+            order.Discount,
+            order.CouponCode,
+            order.ShippingCost,
+            order.TaxAmount,
             order.Total,
             order.Carrier,
             order.TrackingNumber,
             order.ShippedAt,
             order.DeliveredAt,
             order.CreatedAt,
+            items,
             timeline,
             shipments,
         });

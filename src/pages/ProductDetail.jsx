@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import SEO from '../components/SEO.jsx'
 import { getProduct, getProductBySlug, getRelatedProducts, getProductReviews, createReview, uploadReviewImage } from '../api/index.js'
 import { useAsync } from '../hooks.js'
-import { catHref, money, sold } from '../utils/format.js'
+import { catHref, money, sold, formatDate } from '../utils/format.js'
 import WishlistHeart from '../components/WishlistHeart.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useSettings } from '../context/SettingsContext.jsx'
@@ -31,6 +31,8 @@ export default function ProductDetail() {
   const { showSuccess } = useToast()
   const { user } = useAuth()
   const { get } = useSettings()
+  const siteTitle = get('site.title', 'Tricon')
+  const returnDays = get('shipping.return_days', '30')
   const showStockSetting = get('catalog.show_stock', 'true') !== 'false'
   const nav = useNavigate()
 
@@ -122,7 +124,7 @@ export default function ProductDetail() {
   const baseUnitPrice = resolveVariantPrice()
   const unitPriceForQty = (qty) => getUnitPrice(baseUnitPrice, priceTiers, qty)
 
-  const deliver   = new Date(Date.now() + 12 * 864e5).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
+  const deliver   = formatDate(Date.now() + 12 * 864e5)
   const available = room(p.id, p.stock)
   const maxQty    = Math.max(1, available)
   const qtyNow    = Math.min(qty, maxQty)
@@ -317,8 +319,8 @@ export default function ProductDetail() {
           </div>
 
           <ul className="protect">
-            <li>🛡 <b>Tricon Buyer Protection</b> — full refund if the item doesn't arrive or isn't as described</li>
-            <li>↩ 30-day free returns</li>
+            <li>🛡 <b>{siteTitle} Buyer Protection</b> — full refund if the item doesn't arrive or isn't as described</li>
+            <li>↩ {returnDays}-day free returns</li>
             <li>🔒 Secure payments</li>
           </ul>
         </div>
@@ -426,6 +428,7 @@ export default function ProductDetail() {
                         e.target.value = ''
                       }}
                     />
+                    <small style={{ color: '#64748b' }}>Recommended: 800×800 px (JPG, PNG, WebP)</small>
                     {reviewImagePreview && (
                       <div style={{ position: 'relative', width: 56, height: 56, borderRadius: 8, overflow: 'hidden', border: '1px solid #cbd5e1' }}>
                         <img src={reviewImagePreview} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
@@ -462,7 +465,7 @@ export default function ProductDetail() {
                           <div className="star">{'★'.repeat(r.rating)}{'☆'.repeat(5 - r.rating)}</div>
                         </div>
                       </div>
-                      <small style={{ color: '#64748b' }}>{r.createdAt ? new Date(r.createdAt).toLocaleDateString() : ''}</small>
+                      <small style={{ color: '#64748b' }}>{r.createdAt ? formatDate(r.createdAt) : ''}</small>
                     </div>
                     <p>{r.body}</p>
                     {r.imageUrl && (

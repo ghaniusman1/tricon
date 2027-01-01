@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
-import { getAdminBrands, createBrand, updateBrand, deleteBrand, restoreBrand } from '../api/index.js'
+import { getAdminBrands, createBrand, updateBrand, deleteBrand, restoreBrand, uploadAdminImage } from '../api/index.js'
 import Button from './Button.jsx'
+import GridPagination, { paginate } from './GridPagination.jsx'
+import { formatDate } from '../utils/format.js'
 
 export default function BrandManager({ showSuccess, showError }) {
   const [brands, setBrands] = useState([])
   const [showDeleted, setShowDeleted] = useState(false)
+  const [page, setPage] = useState(1)
   const [editing, setEditing] = useState(null)
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -113,8 +116,38 @@ export default function BrandManager({ showSuccess, showError }) {
             </div>
           </div>
           <div className="wp-field">
-            <label>Logo URL</label>
-            <input className="admin-input" value={editing.logoUrl} onChange={(e) => setEditing({ ...editing, logoUrl: e.target.value })} placeholder="https://…" />
+            <label>Logo (URL or Upload)</label>
+            <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <input className="admin-input" style={{ flex: 1, minWidth: 200 }} value={editing.logoUrl} onChange={(e) => setEditing({ ...editing, logoUrl: e.target.value })} placeholder="https://…" />
+              <label className="admin-btn-sm" style={{ cursor: 'pointer', margin: 0, whiteSpace: 'nowrap' }}>
+                Upload Logo
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  style={{ display: 'none' }}
+                  onChange={async (e) => {
+                    const file = e.target.files?.[0]
+                    e.target.value = ''
+                    if (!file) return
+                    try {
+                      const res = await uploadAdminImage(file)
+                      if (res?.url) {
+                        setEditing((prev) => ({ ...prev, logoUrl: res.url }))
+                        showSuccess?.('Brand logo uploaded')
+                      }
+                    } catch (err) {
+                      showError?.(err.message || 'Logo upload failed')
+                    }
+                  }}
+                />
+              </label>
+            </div>
+            <small style={{ color: '#64748b' }}>Recommended: 400×400 px (1:1 square, PNG/WebP)</small>
+            {editing.logoUrl && (
+              <div style={{ marginTop: 6 }}>
+                <img src={editing.logoUrl} alt="Brand logo preview" style={{ maxHeight: 36, borderRadius: 6, border: '1px solid #e2e8f0' }} />
+              </div>
+            )}
           </div>
           <div className="wp-field">
             <label>Description</label>
@@ -141,7 +174,7 @@ export default function BrandManager({ showSuccess, showError }) {
               <tbody>
                 {brands.length === 0 ? (
                   <tr><td colSpan={7} className="admin-empty">No brands found.</td></tr>
-                ) : brands.map((b) => (
+                ) : paginate(brands, page, 10).rows.map((b) => (
                   <tr key={b.id} style={b.isDeleted ? { opacity: 0.65 } : undefined}>
                     <td>{b.logoUrl ? <img src={b.logoUrl} alt={b.name} className="admin-table-img" /> : '—'}</td>
                     <td>
@@ -159,7 +192,7 @@ export default function BrandManager({ showSuccess, showError }) {
                         <span className="status-badge pending">Inactive</span>
                       )}
                     </td>
-                    <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{b.createdAt ? new Date(b.createdAt).toLocaleDateString() : '—'}</td>
+                    <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{formatDate(b.createdAt)}</td>
                     <td>
                       <div style={{ display: 'flex', gap: 6 }}>
                         {b.isDeleted ? (
@@ -178,6 +211,7 @@ export default function BrandManager({ showSuccess, showError }) {
             </table>
           )}
         </div>
+        <GridPagination total={brands.length} page={page} onPageChange={setPage} />
       </div>
     </div>
   )

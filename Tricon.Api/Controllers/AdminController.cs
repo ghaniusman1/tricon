@@ -570,6 +570,39 @@ public class AdminController(
 
         var prevStatus = order.Status;
         order.Status = newStatus;
+
+        if (!string.IsNullOrWhiteSpace(req.Carrier))
+            order.Carrier = req.Carrier.Trim();
+        if (!string.IsNullOrWhiteSpace(req.TrackingNumber))
+            order.TrackingNumber = req.TrackingNumber.Trim();
+
+        if (newStatus == "Shipped")
+        {
+            order.ShippedAt ??= DateTime.UtcNow;
+            if (order.FulfillmentStatus is "Unfulfilled" or "Processing" or "ReadyToShip")
+                order.FulfillmentStatus = "Shipped";
+        }
+        else if (newStatus == "Delivered")
+        {
+            order.DeliveredAt ??= DateTime.UtcNow;
+            order.FulfillmentStatus = "Delivered";
+        }
+
+        var (_, actorName, _, _, _) = audit.GetActor();
+        db.OrderTimelineEvents.Add(new OrderTimelineEvent
+        {
+            OrderId = order.Id,
+            EventType = "StatusChanged",
+            PreviousValue = prevStatus,
+            NewValue = newStatus,
+            Description = $"Status changed from {prevStatus} to {newStatus}" +
+                (!string.IsNullOrWhiteSpace(order.Carrier) ? $" · Courier: {order.Carrier}" : "") +
+                (!string.IsNullOrWhiteSpace(order.TrackingNumber) ? $" · Tracking: {order.TrackingNumber}" : ""),
+            PerformedBy = actorName,
+            IsInternal = false,
+            CreatedAt = DateTime.UtcNow,
+        });
+
         await db.SaveChangesAsync();
 
         if (!string.Equals(prevStatus, newStatus, StringComparison.OrdinalIgnoreCase) &&
@@ -632,8 +665,8 @@ public class AdminController(
         }
 
         var sku = string.IsNullOrWhiteSpace(req.Sku) ? await GenerateUniqueFiveDigitSkuAsync() : req.Sku.Trim();
-        if (!Regex.IsMatch(sku, @"^\d{5}$"))
-            return BadRequest(new { message = "SKU must be exactly 5 digits (e.g. 10428)." });
+        if (!Regex.IsMatch(sku, @"^\d{4,12}$"))
+            return BadRequest(new { message = "SKU must be at least 4 digits (4–12 digits, e.g. 1042 or 10428)." });
         if (await db.Products.AnyAsync(p => p.Sku == sku))
             return BadRequest(new { message = $"SKU '{sku}' is already in use by another product." });
 
@@ -647,6 +680,9 @@ public class AdminController(
             Discount       = Math.Clamp(req.Discount, 0, 100),
             Stock          = Math.Max(0, req.Stock),
             FreeShipping   = req.FreeShipping,
+            IsHot          = req.IsHot,
+            IsFeatured     = req.IsFeatured,
+            IsNew          = req.IsNew,
             Image          = req.Image ?? string.Empty,
             ColorsJson     = string.IsNullOrWhiteSpace(req.ColorsJson) ? "[]" : req.ColorsJson,
             SizesJson      = string.IsNullOrWhiteSpace(req.SizesJson) ? "[]" : req.SizesJson,
@@ -685,8 +721,8 @@ public class AdminController(
 
         var rawSku = req.Sku is null ? product.Sku : req.Sku.Trim();
         var sku = string.IsNullOrWhiteSpace(rawSku) ? await GenerateUniqueFiveDigitSkuAsync() : rawSku;
-        if (!Regex.IsMatch(sku, @"^\d{5}$"))
-            return BadRequest(new { message = "SKU must be exactly 5 digits (e.g. 10428)." });
+        if (!Regex.IsMatch(sku, @"^\d{4,12}$"))
+            return BadRequest(new { message = "SKU must be at least 4 digits (4–12 digits, e.g. 1042 or 10428)." });
         if (await db.Products.AnyAsync(p => p.Sku == sku && p.Id != id))
             return BadRequest(new { message = $"SKU '{sku}' is already in use by another product." });
 
@@ -698,6 +734,9 @@ public class AdminController(
         product.Discount       = Math.Clamp(req.Discount, 0, 100);
         product.Stock          = Math.Max(0, req.Stock);
         product.FreeShipping   = req.FreeShipping;
+        product.IsHot          = req.IsHot;
+        product.IsFeatured     = req.IsFeatured;
+        product.IsNew          = req.IsNew;
         product.Image          = req.Image ?? product.Image ?? string.Empty;
         product.ColorsJson     = string.IsNullOrWhiteSpace(req.ColorsJson) ? "[]" : req.ColorsJson;
         product.SizesJson      = string.IsNullOrWhiteSpace(req.SizesJson) ? "[]" : req.SizesJson;
@@ -917,6 +956,23 @@ public class AdminController(
 
         await db.SaveChangesAsync();
         return NoContent();
+    }
+
+    // POST /api/admin/upload-image — general image upload for site logo, favicon, brands, etc.
+    [HttpPost("upload-image")]
+    public async Task<IActionResult> UploadSiteAssetImage([FromForm] IFormFile file)
+    {
+        if (file is null || file.Length == 0)
+            return BadRequest(new { message = "No image provided." });
+        try
+        {
+            var (publicUrl, _) = await storage.UploadAsync(file, HttpContext.RequestAborted);
+            return Ok(new { url = publicUrl });
+        }
+        catch (ImageStorageException ex)
+        {
+            return BadRequest(new { message = ex.Message });
+        }
     }
 
     // POST /api/admin/categories/{id}/image — upload single category image
@@ -1542,7 +1598,7 @@ public record SetRoleRequest(string Role);
 public record RoleWriteRequest(string Name);
 public record AdminUserCreateRequest(string FullName, string Email, string Password, string? Role = "Customer");
 public record AdminUserUpdateRequest(string FullName, string Email, string? Role = "Customer", string? NewPassword = null, bool IsLocked = false);
-public record SetStatusRequest(string Status);
+public record SetStatusRequest(string Status, string? Carrier = null, string? TrackingNumber = null);
 public record ProductWriteRequest(
     string Title,
     string? Description,
@@ -1560,7 +1616,10 @@ public record ProductWriteRequest(
     string? VideoUrl = null,
     string? VariantPricesJson = null,
     int? BrandId = null,
-    string? Sku = null
+    string? Sku = null,
+    bool IsHot = false,
+    bool IsFeatured = false,
+    bool IsNew = false
 );
 public record CategoryWriteRequest(string Name, string Icon, List<string>? Sizes, decimal DiscountPercent = 0, bool DiscountActive = false, int? ParentId = null, string? Description = null, int DisplayOrder = 0, string? ImageUrl = null);
 public record CouponWriteRequest(

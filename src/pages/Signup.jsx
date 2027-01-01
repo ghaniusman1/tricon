@@ -1,17 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
+import { useSettings } from '../context/SettingsContext.jsx'
 import Captcha from '../components/Captcha.jsx'
 import SocialButtons from '../components/SocialButtons.jsx'
 import Field from '../components/Field.jsx'
 import PasswordStrength from '../components/PasswordStrength.jsx'
-
-const PERKS = [
-  ['🚚', 'Free shipping on orders over US $10'],
-  ['🛡', 'Buyer Protection on every order'],
-  ['↩', '30-day easy returns'],
-  ['🏷', 'Exclusive member-only deals'],
-]
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -27,6 +21,15 @@ function validate(mode, f) {
 
 export default function Signup() {
   const { login, register, isAuthenticated } = useAuth()
+  const { get } = useSettings()
+  const freeThreshold = get('shipping.free_threshold', '10')
+  const returnDays = get('shipping.return_days', '30')
+  const PERKS = [
+    ['🚚', `Free shipping on orders over US $${freeThreshold}`],
+    ['🛡', 'Buyer Protection on every order'],
+    ['↩', `${returnDays}-day easy returns`],
+    ['🏷', 'Exclusive member-only deals'],
+  ]
   const nav = useNavigate()
   const [mode, setMode] = useState('signin')
   const [f, setF] = useState({ name: '', email: '', password: '', agree: false, human: false })

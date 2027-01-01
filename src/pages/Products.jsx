@@ -29,6 +29,9 @@ export default function Products() {
   const sort = sp.get('sort') || ''
   const deal = !!sp.get('deal')
   const free = !!sp.get('free')
+  const hot = !!sp.get('hot')
+  const featured = !!sp.get('featured')
+  const isNew = !!sp.get('isNew')
   const minPrice = sp.get('minPrice') || ''
   const maxPrice = sp.get('maxPrice') || ''
   const inStock = !!sp.get('inStock')
@@ -53,8 +56,8 @@ export default function Products() {
 
   // filtering / sorting is done by the API (server side)
   const products = useAsync(
-    () => getProducts({ q, category: catSlug, brand: brandSlug, sort, deal, free, minPrice, maxPrice, inStock, minRating, page, pageSize }),
-    [q, catSlug, brandSlug, sort, deal, free, minPrice, maxPrice, inStock, minRating, page],
+    () => getProducts({ q, category: catSlug, brand: brandSlug, sort, deal, free, hot, featured, isNew, minPrice, maxPrice, inStock, minRating, page, pageSize }),
+    [q, catSlug, brandSlug, sort, deal, free, hot, featured, isNew, minPrice, maxPrice, inStock, minRating, page],
   )
   const { data: categories } = useCategories()
   const { data: brands } = useAsync(() => getPublicBrands().catch(() => []), [])

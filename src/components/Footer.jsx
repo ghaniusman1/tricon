@@ -6,7 +6,7 @@ const trust = [
   ['🚚', 'Free Shipping', 'On orders over US $10'],
   ['↩', '30-Day Returns', 'Easy, no-hassle refunds'],
   ['🛡', 'Buyer Protection', 'Money-back guarantee'],
-  ['💬', '24/7 Support', "We're here to help"],
+  ['💬', 'Dedicated Support', 'Fast, friendly US customer care'],
 ]
 
 const cols = [
@@ -64,6 +64,12 @@ export default function Footer() {
         <div className="ft-brand">
           <Link to="/" className="logo">tricon<i>.</i></Link>
           <p>Smarter shopping, better living. Millions of products, great prices and fast, protected delivery to your door.</p>
+
+          <div className="ft-social">
+            {socials.map(([s, n]) => (
+              <a key={n} href="#!" aria-label={n} onClick={(e) => e.preventDefault()}>{s}</a>
+            ))}
+          </div>
         </div>
 
         {cols.map((c) => (
@@ -79,7 +85,6 @@ export default function Footer() {
         <div className="ft-pay" aria-label="Accepted payments">
           <i>VISA</i><i>MC</i><i>PayPal</i><i>COD</i>
         </div>
-        <button type="button" className="ft-top" data-tip="Back to top" aria-label="Back to top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>↑</button>
       </div>
     </footer>
   )

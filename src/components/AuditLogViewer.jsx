@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getAuditLogs } from '../api/index.js'
 import Button from './Button.jsx'
+import { formatDateTime } from '../utils/format.js'
 
 export default function AuditLogViewer({ showError }) {
   const [logs, setLogs] = useState([])
@@ -80,7 +81,7 @@ export default function AuditLogViewer({ showError }) {
                   <tr><td colSpan={7} className="admin-empty">No audit events recorded yet.</td></tr>
                 ) : logs.map((l) => (
                   <tr key={l.id}>
-                    <td style={{ whiteSpace: 'nowrap' }}>{new Date(l.timestamp).toLocaleString()}</td>
+                    <td style={{ whiteSpace: 'nowrap' }}>{formatDateTime(l.timestamp)}</td>
                     <td><b>{l.actorName}</b><br /><small style={{ color: '#64748b' }}>{l.actorRole} · {l.source}</small></td>
                     <td>{l.module}</td>
                     <td><span className="status-badge processing">{l.actionType}</span></td>

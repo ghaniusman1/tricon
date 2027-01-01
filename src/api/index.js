@@ -21,7 +21,7 @@ export const getBanners = () => http('/banners')
  * sort: '' | 'sold' | 'low' | 'high' | 'new' | 'discount'
  * ->  { items: Product[], total: number, page: number, pageSize: number, totalPages: number }
  */
-export function getProducts({ q = '', category = '', brand = '', sort = '', deal = false, free = false, minPrice = '', maxPrice = '', inStock = false, minRating = '', page = 1, pageSize = 20 } = {}) {
+export function getProducts({ q = '', category = '', brand = '', sort = '', deal = false, free = false, hot = false, featured = false, isNew = false, minPrice = '', maxPrice = '', inStock = false, minRating = '', page = 1, pageSize = 20 } = {}) {
   return http('/products', {
     params: {
       q,
@@ -30,6 +30,9 @@ export function getProducts({ q = '', category = '', brand = '', sort = '', deal
       sort,
       deal,
       free,
+      hot: hot || undefined,
+      featured: featured || undefined,
+      isNew: isNew || undefined,
       minPrice: minPrice !== '' ? minPrice : undefined,
       maxPrice: maxPrice !== '' ? maxPrice : undefined,
       inStock: inStock || undefined,
@@ -204,7 +207,8 @@ export const getAdminOrders = () => http('/admin/orders')
 export const getAdminOrder = (id) => http(`/admin/orders/${id}`)
 
 /** PUT /admin/orders/{id}/status  { status }  ->  { message } */
-export const setOrderStatus = (id, status) => http(`/admin/orders/${id}/status`, { method: 'PUT', body: { status } })
+export const setOrderStatus = (id, status, carrier = null, trackingNumber = null) =>
+  http(`/admin/orders/${id}/status`, { method: 'PUT', body: { status, carrier, trackingNumber } })
 
 /** GET /admin/products  ->  all products (unpaginated admin view) */
 export const getAdminProducts = () => http('/admin/products')
@@ -250,6 +254,13 @@ export async function uploadCategoryImage(id, file) {
   const form = new FormData()
   form.append('file', file)
   return http(`/admin/categories/${id}/image`, { method: 'POST', body: form })
+}
+
+/** POST /admin/upload-image  multipart/form-data  ->  { url } */
+export async function uploadAdminImage(file) {
+  const form = new FormData()
+  form.append('file', file)
+  return http('/admin/upload-image', { method: 'POST', body: form })
 }
 
 /** DELETE /admin/categories/{id}/image  ->  204 */

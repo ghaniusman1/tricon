@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { getMyOrders, getOrder, updateProfile, changePassword } from '../api/index.js'
-import { money } from '../utils/format.js'
+import { money, formatDate, formatDateTime } from '../utils/format.js'
 
 export default function Profile() {
   const { user, logout, isAuthenticated } = useAuth()
@@ -133,7 +133,7 @@ export default function Profile() {
                 {orders.map((o) => (
                   <tr key={o.id}>
                     <td><Link to={`/profile/order/${o.id}`}>#{o.id}</Link></td>
-                    <td>{new Date(o.createdAt).toLocaleDateString()}</td>
+                    <td>{formatDate(o.createdAt)}</td>
                     <td><span className={`status ${statusColor(o.status)}`}>{o.status}</span></td>
                     <td>{money(o.total)}</td>
                     <td>{o.items?.length || 0}</td>
@@ -218,11 +218,11 @@ export function ProfileOrder() {
             <section className="order-detail-card">
               <h3>Order Summary</h3>
               <div className="order-row"><span>Order number</span><span>#{order.id}</span></div>
-              <div className="order-row"><span>Date</span><span>{new Date(order.createdAt).toLocaleDateString()}</span></div>
+              <div className="order-row"><span>Date</span><span>{formatDate(order.createdAt)}</span></div>
               <div className="order-row"><span>Status</span><span className={`badge status-${(order.status || '').toLowerCase()}`}>{order.status}</span></div>
               <div className="order-row"><span>Payment method</span><span>{order.paymentMethod || 'N/A'}</span></div>
               <div className="order-row"><span>Payment status</span><span>{order.paymentStatus || 'Pending'}</span></div>
-              {order.paidAt && <div className="order-row"><span>Paid at</span><span>{new Date(order.paidAt).toLocaleString()}</span></div>}
+              {order.paidAt && <div className="order-row"><span>Paid at</span><span>{formatDateTime(order.paidAt)}</span></div>}
               <div className="order-row"><span>Subtotal</span><span>{money(order.subtotal ?? 0)}</span></div>
               {(order.discount ?? 0) > 0 && (
                 <div className="order-row">
@@ -251,7 +251,7 @@ export function ProfileOrder() {
                     <div key={s.id} style={{ padding: 8, borderRadius: 8, background: '#f8fafc', border: '1px solid #e2e8f0', fontSize: '0.84rem' }}>
                       <b>{s.carrier}</b> ({s.service}) · <span>{s.status}</span>
                       {s.trackingNumber && <div>Tracking: <code>{s.trackingNumber}</code></div>}
-                      {s.estimatedDeliveryAt && <div style={{ color: '#64748b' }}>Est. Delivery: {new Date(s.estimatedDeliveryAt).toLocaleDateString()}</div>}
+                      {s.estimatedDeliveryAt && <div style={{ color: '#64748b' }}>Est. Delivery: {formatDate(s.estimatedDeliveryAt)}</div>}
                     </div>
                   ))}
                 </div>

@@ -50,7 +50,10 @@ public class CatalogController(AppDbContext db, IImageStorageService storage) : 
         [FromQuery] double?  minRating = null,
         [FromQuery] int      page      = 1,
         [FromQuery] int      pageSize  = 20,
-        [FromQuery] string?  brand     = null)
+        [FromQuery] string?  brand     = null,
+        [FromQuery] bool     hot       = false,
+        [FromQuery] bool     featured  = false,
+        [FromQuery] bool     isNew     = false)
     {
         if (page < 1) page = 1;
         if (pageSize < 1) pageSize = 1;
@@ -85,6 +88,15 @@ public class CatalogController(AppDbContext db, IImageStorageService storage) : 
 
         if (free)
             query = query.Where(p => p.FreeShipping);
+
+        if (hot)
+            query = query.Where(p => p.IsHot);
+
+        if (featured)
+            query = query.Where(p => p.IsFeatured);
+
+        if (isNew)
+            query = query.Where(p => p.IsNew);
 
         if (minPrice.HasValue)
             query = query.Where(p => p.Price >= minPrice.Value);

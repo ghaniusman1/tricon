@@ -16,7 +16,14 @@ export default function CategoryMarquee() {
           <div className={`track ${r === 0 ? 'to-left' : 'to-right'}`}>
             {[...row, ...row, ...row, ...row].map((c, n) => (
               <Link key={n} to={catHref(c.slug)} className="cat-chip">
-                <span>{c.icon}</span>{c.name}
+                {c.imageUrl ? (
+                  <img src={c.imageUrl} alt={c.name} style={{ width: 28, height: 28, borderRadius: 8, objectFit: 'cover', flexShrink: 0 }} />
+                ) : (
+                  <span style={{ width: 28, height: 28, borderRadius: 8, background: '#eef3fd', color: '#0046be', fontSize: '0.82rem', fontWeight: 700, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    {(c.name || '?')[0]?.toUpperCase()}
+                  </span>
+                )}
+                {c.name}
               </Link>
             ))}
           </div>

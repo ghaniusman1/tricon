@@ -1,4 +1,4 @@
-import { money } from '../utils/format.js'
+import { money, formatDateTime } from '../utils/format.js'
 
 const paymentMethodLabel = (m) => ({
   cod: 'Cash on delivery',
@@ -17,7 +17,7 @@ export default function OrderConfirmation({ order }) {
       <div className="oc-head">
         <div>
           <h2>{isCod ? 'Order placed' : 'Payment successful'}</h2>
-          <p>Order <b>#{order.id}</b> · {new Date(order.createdAt).toLocaleString()}</p>
+          <p>Order <b>#{order.id}</b> · {formatDateTime(order.createdAt)}</p>
         </div>
         <span className={`badge ${isCod ? 'badge-cod' : 'badge-paid'}`}>
           {isCod ? 'Cash on delivery' : 'Paid'}
@@ -27,7 +27,7 @@ export default function OrderConfirmation({ order }) {
       <div className="oc-meta">
         <span><i>Payment status</i>{isCod ? 'Pending — due on delivery' : order.paymentStatus}</span>
         <span><i>Payment method</i>{paymentMethodLabel(order.paymentMethod)}</span>
-        {order.paidAt && <span><i>Paid at</i>{new Date(order.paidAt).toLocaleString()}</span>}
+        {order.paidAt && <span><i>Paid at</i>{formatDateTime(order.paidAt)}</span>}
       </div>
 
       <div className="oc-items">

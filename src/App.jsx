@@ -27,6 +27,7 @@ const Admin = lazy(() => import('./pages/Admin.jsx'))
 const CmsPageView = lazy(() => import('./pages/CmsPageView.jsx'))
 const Help = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.Help })))
 const TrackOrder = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.TrackOrder })))
+const OrderInfo = lazy(() => import('./pages/OrderInfo.jsx'))
 const Returns = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.Returns })))
 const Dispute = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.Dispute })))
 const Contact = lazy(() => import('./pages/info/ServicePages.jsx').then((m) => ({ default: m.Contact })))
@@ -85,6 +86,7 @@ export default function App() {
                 <Route path="/reset-password" element={<ResetPassword />} />
                 <Route path="/help" element={<Help />} />
                 <Route path="/track-order" element={<TrackOrder />} />
+                <Route path="/order-info" element={<OrderInfo />} />
                 <Route path="/returns" element={<Returns />} />
                 <Route path="/dispute" element={<Dispute />} />
                 <Route path="/contact" element={<Contact />} />

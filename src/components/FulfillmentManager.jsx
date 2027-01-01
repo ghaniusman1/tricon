@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getFulfillmentOverview, bulkUpdateFulfillment } from '../api/index.js'
 import Button from './Button.jsx'
-import { money } from '../utils/format.js'
+import GridPagination, { paginate } from './GridPagination.jsx'
+import { money, formatDate } from '../utils/format.js'
 
 const STATUS_TABS = [
   ['all', 'All'],
@@ -16,12 +17,15 @@ const STATUS_TABS = [
 ]
 
 export default function FulfillmentManager({ onOpenOrder, showSuccess, showError }) {
-  const [data, setData] = useState({ analytics: {}, orders: [] })
+  const [data, setData] = useState({ analytics: {}, courierReport: [], orders: [] })
   const [status, setStatus] = useState('all')
+  const [courierFilter, setCourierFilter] = useState('all')
   const [from, setFrom] = useState('')
   const [to, setTo] = useState('')
   const [search, setSearch] = useState('')
   const [selectedIds, setSelectedIds] = useState([])
+  const [page, setPage] = useState(1)
+  const [courierPage, setCourierPage] = useState(1)
   const [bulkStatus, setBulkStatus] = useState('ReadyToShip')
   const [loading, setLoading] = useState(true)
 
@@ -39,7 +43,10 @@ export default function FulfillmentManager({ onOpenOrder, showSuccess, showError
 
   useEffect(() => { load(status, from, to) }, [status])
 
+  const courierReport = data.courierReport || []
+
   const filtered = (data.orders || []).filter((o) => {
+    if (courierFilter !== 'all' && (o.carrier || '').toLowerCase() !== courierFilter.toLowerCase()) return false
     const q = search.trim().toLowerCase()
     if (!q) return true
     return String(o.id).includes(q)
@@ -49,6 +56,18 @@ export default function FulfillmentManager({ onOpenOrder, showSuccess, showError
   })
 
   const a = data.analytics || {}
+
+  const exportCourierCsv = () => {
+    const rows = [
+      ['Courier', 'Orders', 'Shipments', 'InTransit', 'Delivered', 'Exceptions', 'DeliveryRate(%)', 'AvgDeliveryHours', 'ShippingCost', 'OrderValue'],
+      ...courierReport.map((c) => [c.carrier, c.totalOrders, c.totalShipments, c.inTransit, c.delivered, c.exceptions, c.deliveryRate, c.avgDeliveryHours, c.totalShippingCost, c.orderValue]),
+    ]
+    const csv = rows.map((r) => r.map((v) => `"${String(v ?? '').replace(/"/g, '""')}"`).join(',')).join('\n')
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }))
+    link.download = `tricon-courier-report-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+  }
 
   const exportCsv = () => {
     const rows = [
@@ -66,10 +85,14 @@ export default function FulfillmentManager({ onOpenOrder, showSuccess, showError
     <div className="wp-cms-wrap">
       <div className="admin-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
         <div>
-          <h1>Shipping &amp; Order Fulfillment</h1>
-          <p className="admin-subtitle">Manage shipments, carriers, tracking numbers, delivery statuses, and shipping analytics.</p>
+          <h1>Logistics, Couriers &amp; Fulfillment</h1>
+          <p className="admin-subtitle">Manage shipments, courier assignments, tracking numbers, delivery performance, and logistics reports.</p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <select className="admin-input" style={{ width: 165 }} value={courierFilter} onChange={(e) => { setCourierFilter(e.target.value); setPage(1) }} aria-label="Filter by courier">
+            <option value="all">All Couriers</option>
+            {courierReport.map((c) => <option key={c.carrier} value={c.carrier}>{c.carrier} ({c.totalOrders})</option>)}
+          </select>
           <input type="date" className="admin-input" style={{ width: 145 }} value={from} onChange={(e) => setFrom(e.target.value)} aria-label="From date" />
           <input type="date" className="admin-input" style={{ width: 145 }} value={to} onChange={(e) => setTo(e.target.value)} aria-label="To date" />
           <Button size="sm" variant="primary" onClick={() => load(status, from, to)} loading={loading}>Filter</Button>
@@ -148,13 +171,13 @@ export default function FulfillmentManager({ onOpenOrder, showSuccess, showError
                 <tr><td colSpan={8} className="admin-empty">Loading fulfillment queue…</td></tr>
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={8} className="admin-empty">No matching orders</td></tr>
-              ) : filtered.map((o) => (
+              ) : paginate(filtered, page, 10).rows.map((o) => (
                 <tr key={o.id}>
                   <td>
                     <input type="checkbox" checked={selectedIds.includes(o.id)} onChange={(e) => setSelectedIds((p) => e.target.checked ? [...p, o.id] : p.filter((x) => x !== o.id))} aria-label={`Select order ${o.id}`} />
                   </td>
                   <td><b>#{o.id}</b><div style={{ fontSize: '0.76rem', color: '#64748b' }}>{o.itemCount} item(s)</div></td>
-                  <td><b>{o.customerName}</b><div style={{ fontSize: '0.76rem', color: '#64748b' }}>{new Date(o.createdAt).toLocaleDateString()}</div></td>
+                  <td><b>{o.customerName}</b><div style={{ fontSize: '0.76rem', color: '#64748b' }}>{formatDate(o.createdAt)}</div></td>
                   <td><span className={`status-badge ${o.paymentStatus === 'Paid' ? 'delivered' : o.paymentStatus === 'Refunded' ? 'cancelled' : 'pending'}`}>{o.paymentStatus}</span></td>
                   <td><span className={`status-badge ${o.fulfillmentStatus === 'Delivered' ? 'delivered' : o.fulfillmentStatus === 'FailedDelivery' || o.fulfillmentStatus === 'Returned' ? 'cancelled' : 'pending'}`}>{o.fulfillmentStatus}</span></td>
                   <td>
@@ -162,7 +185,7 @@ export default function FulfillmentManager({ onOpenOrder, showSuccess, showError
                       <div><b>{o.carrier || 'Carrier'}</b><div style={{ fontSize: '0.78rem', color: '#2563eb' }}>{o.trackingNumber || 'No tracking'}</div></div>
                     ) : <span style={{ color: '#94a3b8' }}>Not shipped</span>}
                   </td>
-                  <td style={{ fontSize: '0.8rem', color: '#64748b' }}>{o.shippedAt ? new Date(o.shippedAt).toLocaleDateString() : '—'}</td>
+                  <td style={{ fontSize: '0.8rem', color: '#64748b' }}>{formatDate(o.shippedAt)}</td>
                   <td>
                     <Button size="sm" variant="outline" onClick={() => onOpenOrder?.(o.id)}>Ship / Manage</Button>
                   </td>
@@ -171,6 +194,54 @@ export default function FulfillmentManager({ onOpenOrder, showSuccess, showError
             </tbody>
           </table>
         </div>
+        <GridPagination total={filtered.length} page={page} onPageChange={setPage} />
+      </div>
+
+      {/* Courier Performance & Logistics Report */}
+      <div className="admin-card" style={{ marginTop: 18 }}>
+        <div className="admin-card-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+          <div>
+            <h3 style={{ margin: 0 }}>Courier Performance &amp; Logistics Report ({courierReport.length})</h3>
+          </div>
+          <Button size="sm" variant="outline" onClick={exportCourierCsv} disabled={courierReport.length === 0}>Export Courier Report CSV</Button>
+        </div>
+        <div className="admin-table-wrap">
+          <table className="admin-table">
+            <thead>
+              <tr>
+                <th>Courier</th>
+                <th>Orders</th>
+                <th>Shipments</th>
+                <th>In Transit</th>
+                <th>Delivered</th>
+                <th>Exceptions</th>
+                <th>Delivery Rate</th>
+                <th>Avg Delivery</th>
+                <th>Shipping Cost</th>
+                <th>Order Value</th>
+              </tr>
+            </thead>
+            <tbody>
+              {courierReport.length === 0 ? (
+                <tr><td colSpan={10} className="admin-empty">No courier shipments recorded yet. Assign a courier when updating order status or creating a shipment.</td></tr>
+              ) : paginate(courierReport, courierPage, 10).rows.map((c) => (
+                <tr key={c.carrier}>
+                  <td><b>{c.carrier}</b></td>
+                  <td>{c.totalOrders}</td>
+                  <td>{c.totalShipments}</td>
+                  <td><span className="status-badge shipped">{c.inTransit}</span></td>
+                  <td><span className="status-badge delivered">{c.delivered}</span></td>
+                  <td>{c.exceptions > 0 ? <span className="status-badge cancelled">{c.exceptions}</span> : <span style={{ color: '#94a3b8' }}>0</span>}</td>
+                  <td><b>{c.deliveryRate}%</b></td>
+                  <td>{c.avgDeliveryHours > 0 ? `${c.avgDeliveryHours}h` : '—'}</td>
+                  <td>{money(c.totalShippingCost)}</td>
+                  <td><b>{money(c.orderValue)}</b></td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <GridPagination total={courierReport.length} page={courierPage} onPageChange={setCourierPage} />
       </div>
     </div>
   )

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getInventoryOverview, getStockMovements, adjustInventoryStock, bulkAdjustInventory } from '../api/index.js'
 import Button from './Button.jsx'
-import { money } from '../utils/format.js'
+import GridPagination, { paginate } from './GridPagination.jsx'
+import { money, formatDateTime } from '../utils/format.js'
 
 export default function InventoryManager({ showSuccess, showError }) {
   const [data, setData] = useState({ items: [], summary: { totalProducts: 0, outOfStock: 0, lowStock: 0, totalUnits: 0 } })
@@ -11,6 +12,8 @@ export default function InventoryManager({ showSuccess, showError }) {
   const [q, setQ] = useState('')
   const [adjusting, setAdjusting] = useState(null) // { product, newQty, movementType, reason }
   const [selectedIds, setSelectedIds] = useState([])
+  const [page, setPage] = useState(1)
+  const [movPage, setMovPage] = useState(1)
   const [bulkQty, setBulkQty] = useState('')
   const [bulkReason, setBulkReason] = useState('')
   const [saving, setSaving] = useState(false)
@@ -153,7 +156,7 @@ export default function InventoryManager({ showSuccess, showError }) {
               <tbody>
                 {data.items.length === 0 ? (
                   <tr><td colSpan={9} className="admin-empty">No products found.</td></tr>
-                ) : data.items.map((p) => (
+                ) : paginate(data.items, page, 10).rows.map((p) => (
                   <tr key={p.id}>
                     <td>
                       <input type="checkbox" checked={selectedIds.includes(p.id)} onChange={(e) => setSelectedIds((prev) => e.target.checked ? [...prev, p.id] : prev.filter((x) => x !== p.id))} aria-label={`Select product ${p.id}`} />
@@ -180,6 +183,7 @@ export default function InventoryManager({ showSuccess, showError }) {
               </tbody>
             </table>
           </div>
+          <GridPagination total={data.items.length} page={page} onPageChange={setPage} />
         </div>
       ) : (
         <div className="admin-card">
@@ -189,9 +193,9 @@ export default function InventoryManager({ showSuccess, showError }) {
               <tbody>
                 {movements.length === 0 ? (
                   <tr><td colSpan={8} className="admin-empty">No stock movements recorded yet.</td></tr>
-                ) : movements.map((m) => (
+                ) : paginate(movements, movPage, 10).rows.map((m) => (
                   <tr key={m.id}>
-                    <td>{new Date(m.createdAt).toLocaleString()}</td>
+                    <td>{formatDateTime(m.createdAt)}</td>
                     <td><b>{m.productTitle}</b></td>
                     <td>{m.movementType}</td>
                     <td>{m.previousQty}</td>
@@ -204,6 +208,7 @@ export default function InventoryManager({ showSuccess, showError }) {
               </tbody>
             </table>
           </div>
+          <GridPagination total={movements.length} page={movPage} onPageChange={setMovPage} />
         </div>
       )}
     </div>

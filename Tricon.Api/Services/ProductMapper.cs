@@ -68,7 +68,10 @@ public static class ProductMapper
             activeBrand?.Slug,
             activeBrand?.LogoUrl,
             activeBrand?.IsActive ?? true,
-            p.Sku
+            p.Sku,
+            p.IsHot,
+            p.IsFeatured,
+            p.IsNew
         );
     }
 

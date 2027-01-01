@@ -3,6 +3,7 @@ import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { SERVICE_LINKS, ABOUT_LINKS } from '../data/infoLinks.js'
 import { useSettings } from '../context/SettingsContext.jsx'
 import { useAuth } from '../context/AuthContext.jsx'
+import { resolveSocialIconClass } from '../utils/socialIcons.js'
 import { useCart } from '../context/CartContext.jsx'
 import { useWishlist } from '../context/WishlistContext.jsx'
 import { useCategories } from '../hooks.js'
@@ -17,15 +18,6 @@ function UsFlagIcon() {
     </svg>
   )
 }
-
-const DEFAULT_HEADER_MENU = [
-  { label: 'Home', url: '/' },
-  { label: 'All Products', url: '/products' },
-  { label: 'SuperDeals', url: '/products?deal=1' },
-  { label: 'Best Sellers', url: '/products?sort=sold' },
-  { label: 'Free Shipping', url: '/products?free=1' },
-  { label: 'New Arrivals', url: '/products?sort=new' },
-]
 
 function parseMenuItems(menu) {
   if (!menu?.itemsJson) return []
@@ -70,7 +62,22 @@ export default function PublicLayout() {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false)
   const [drawerTab, setDrawerTab] = useState('menu')
   const [menus, setMenus] = useState([])
+  const [menusLoaded, setMenusLoaded] = useState(false)
   const [clickedNavIdx, setClickedNavIdx] = useState(null)
+  const [scrollPct, setScrollPct] = useState(0)
+  const [showScrollTop, setShowScrollTop] = useState(false)
+
+  useEffect(() => {
+    const onScroll = () => {
+      const y = window.scrollY || document.documentElement.scrollTop || 0
+      const docH = document.documentElement.scrollHeight - window.innerHeight
+      setShowScrollTop(y > 260)
+      setScrollPct(docH > 0 ? Math.min(100, Math.max(0, (y / docH) * 100)) : 0)
+    }
+    onScroll()
+    window.addEventListener('scroll', onScroll, { passive: true })
+    return () => window.removeEventListener('scroll', onScroll)
+  }, [])
   const { data: allCategories } = useCategories()
 
   useEffect(() => {
@@ -88,6 +95,7 @@ export default function PublicLayout() {
     getMenus()
       .then((list) => setMenus(Array.isArray(list) ? list.filter((m) => m.isActive) : []))
       .catch(() => setMenus([]))
+      .finally(() => setMenusLoaded(true))
   }, [])
 
   const siteTitle = settings?.['site.title'] || 'Tricon'
@@ -103,84 +111,49 @@ export default function PublicLayout() {
     .map((s) => s.trim())
     .filter(Boolean)
   const copyright = settings?.['site.copyright']?.replace('{year}', new Date().getFullYear().toString()) || `© ${new Date().getFullYear()} Tricon. All rights reserved.`
+  const designedBy = (settings?.['footer.designed_by'] || '').trim()
+  const designedByUrl = (settings?.['footer.designed_by_url'] || '').trim()
 
   const trust = [
     ['🚚', 'Free Shipping', `On orders over US $${shippingThreshold}`],
     ['↩', `${returnDays}-Day Returns`, 'Easy, no-hassle refunds'],
     ['🛡', 'Buyer Protection', 'Money-back guarantee'],
-    ['💬', '24/7 Support', "We're here to help"],
+    ['💬', 'Dedicated Support', 'Fast, friendly US customer care'],
   ]
 
-  // Dynamic header menu (with graceful fallback to default items)
+  // Dynamic header menu (only DB values; never flash hardcoded fallback items)
   const headerMenuRecord = menus.find((m) => m.location === 'header')
   const headerItems = headerMenuRecord ? parseMenuItems(headerMenuRecord) : []
-  const rawNavLinks = headerItems.length > 0 ? headerItems : DEFAULT_HEADER_MENU
+  const rawNavLinks = menusLoaded ? headerItems : []
   const navLinks = rawNavLinks.map((it) => (
     it.label?.trim().toLowerCase() === 'categories' && (!it.url || it.url === '/products')
       ? { ...it, url: '/categories' }
       : it
   ))
 
-  // Dynamic footer columns (use DB menus matching footer-* if configured)
-  const defaultCols = [
-    {
-      location: 'footer-shop',
-      title: 'Shop',
-      items: [
-        { label: 'All products', url: '/products' },
-        { label: 'SuperDeals', url: '/products?deal=1' },
-        { label: 'Best sellers', url: '/products?sort=sold' },
-        { label: 'New arrivals', url: '/products?sort=new' },
-        { label: 'Free shipping', url: '/products?free=1' },
-      ],
-    },
-    {
-      location: 'footer-service',
-      title: 'Customer Service',
-      items: SERVICE_LINKS.map(([label, url]) => ({ label, url })),
-    },
-    {
-      location: 'footer-about',
-      title: 'About Tricon',
-      items: ABOUT_LINKS.map(([label, url]) => ({ label, url })),
-    },
-  ]
+  // Dynamic footer columns (DB menus only; no static fallback columns)
+  const footerCols = menusLoaded
+    ? menus
+        .filter((m) => (m.location || '').startsWith('footer'))
+        .map((dbMenu) => ({
+          location: dbMenu.location,
+          title: dbMenu.name || 'Links',
+          items: parseMenuItems(dbMenu),
+        }))
+        .filter((col) => col.items.length > 0)
+    : []
 
-  const footerCols = defaultCols.map((col) => {
-    const dbMenu = menus.find((m) => m.location === col.location)
-    if (!dbMenu) return col
-    const items = parseMenuItems(dbMenu)
-    return items.length > 0 ? { location: col.location, title: dbMenu.name || col.title, items } : col
-  })
-
-  // Also include the general "footer" menu if configured in DB
-  const generalFooterMenu = menus.find((m) => m.location === 'footer')
-  if (generalFooterMenu) {
-    const generalItems = parseMenuItems(generalFooterMenu)
-    if (generalItems.length > 0) {
-      footerCols.push({
-        location: 'footer',
-        title: generalFooterMenu.name || 'More Links',
-        items: generalItems,
-      })
-    }
-  }
-
-  const dynamicSocials = (() => {
+  const socials = (() => {
     try {
       const parsed = JSON.parse(settings?.['social.accounts_json'] || '[]')
-      if (Array.isArray(parsed) && parsed.length > 0) {
-        return parsed.filter((s) => s?.url).map((s) => [s.icon || s.name?.slice(0, 2) || '•', s.name || 'Social', s.url])
+      if (Array.isArray(parsed)) {
+        return parsed
+          .filter((s) => s?.url)
+          .map((s) => [resolveSocialIconClass(s), s.name || 'Social', s.url])
       }
-    } catch { /* fallback below */ }
-    return [
-      ['f', 'Facebook', settings?.['social.facebook']],
-      ['ig', 'Instagram', settings?.['social.instagram']],
-      ['x', 'X', settings?.['social.x']],
-      ['▶', 'YouTube', settings?.['social.youtube']],
-    ]
+    } catch { /* ignore */ }
+    return []
   })()
-  const socials = dynamicSocials
 
   const currentUrl = `${pathname}${search}`
   const isActiveLink = (url) => {
@@ -437,6 +410,16 @@ export default function PublicLayout() {
                 {siteLogoUrl ? <img src={siteLogoUrl} alt={siteTitle} style={{ maxHeight: 34, display: 'block' }} /> : siteLogo}
               </Link>
               <p>{siteDescription}</p>
+
+              {socials.length > 0 && (
+                <div className="ft-social">
+                  {socials.map(([iconCls, n, url], i) => (
+                    <a key={`${n}-${i}`} href={url} aria-label={n} title={n} target="_blank" rel="noopener noreferrer">
+                      <i className={iconCls} aria-hidden="true" />
+                    </a>
+                  ))}
+                </div>
+              )}
             </div>
 
             {footerCols.map((c) => (
@@ -450,14 +433,49 @@ export default function PublicLayout() {
           </div>
 
           <div className="container ft-bottom">
-            <p>{copyright}</p>
+            <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px 14px' }}>
+              <p style={{ margin: 0 }}>{copyright}</p>
+              {designedBy && (
+                <p style={{ margin: 0, opacity: 0.9 }}>
+                  {designedByUrl ? (
+                    <a href={designedByUrl} target="_blank" rel="noopener noreferrer" style={{ color: '#ffffff', textDecoration: 'underline' }}>
+                      {designedBy}
+                    </a>
+                  ) : designedBy}
+                </p>
+              )}
+            </div>
             <div className="ft-pay" aria-label="Accepted payments">
               {paymentBadges.map((b) => <i key={b}>{b}</i>)}
             </div>
-            <button type="button" className="ft-top" onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}>↑ Back to top</button>
           </div>
         </div>
       </footer>
+
+      <button
+        type="button"
+        className={`scroll-top-fab${showScrollTop ? ' visible' : ''}`}
+        aria-label="Back to top"
+        title="Back to top"
+        onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+      >
+        <svg className="scroll-top-ring" viewBox="0 0 44 44" aria-hidden="true">
+          <circle className="scroll-top-track" cx="22" cy="22" r="19" />
+          <circle
+            className="scroll-top-progress"
+            cx="22"
+            cy="22"
+            r="19"
+            style={{
+              strokeDasharray: 119.38,
+              strokeDashoffset: 119.38 - (119.38 * scrollPct) / 100,
+            }}
+          />
+        </svg>
+        <svg className="scroll-top-arrow" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <polyline points="18 15 12 9 6 15" />
+        </svg>
+      </button>
     </>
   )
 }

@@ -163,7 +163,7 @@ export default function ImageGalleryManager({ productId, initialImages = [], onC
           <span>⬆ Select images</span>
           <input type="file" multiple accept="image/jpeg,image/png,image/webp" onChange={onFilePick} className="sr-only" style={{ display: 'none' }} />
         </button>
-        <span className="image-drop-text">{dragOver ? 'Drop to upload…' : 'Drag & drop images here or click to select'}</span>
+        <span className="image-drop-text">{dragOver ? 'Drop to upload…' : 'Drag & drop images here or click to select (Recommended: 800×800 px, JPG/PNG/WebP)'}</span>
         {uploading && <span className="image-uploading">Uploading…</span>}
       </div>
 

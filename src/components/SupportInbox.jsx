@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { getAdminSupport, updateAdminSupport, deleteAdminSupport } from '../api/index.js'
 import Button from './Button.jsx'
+import GridPagination, { paginate } from './GridPagination.jsx'
+import { formatDate, formatDateTime } from '../utils/format.js'
 
 const TYPE_LABELS = {
   dispute: 'Dispute',
@@ -13,6 +15,7 @@ export default function SupportInbox({ showSuccess, showError }) {
   const [typeFilter, setTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
   const [selected, setSelected] = useState(null)
   const [adminNotes, setAdminNotes] = useState('')
   const [newStatus, setNewStatus] = useState('Open')
@@ -88,7 +91,7 @@ export default function SupportInbox({ showSuccess, showError }) {
             <p><strong>From</strong>{selected.name || '—'} ({selected.email})</p>
             <p><strong>Order Ref</strong>{selected.orderRef || '—'}</p>
             <p><strong>Reason</strong>{selected.reason || '—'}</p>
-            <p><strong>Submitted</strong>{new Date(selected.createdAt).toLocaleString()}</p>
+            <p><strong>Submitted</strong>{formatDateTime(selected.createdAt)}</p>
           </div>
           <div className="wp-field">
             <label>Message / Details</label>
@@ -140,7 +143,7 @@ export default function SupportInbox({ showSuccess, showError }) {
               <tbody>
                 {items.length === 0 ? (
                   <tr><td colSpan={8} className="admin-empty">No submissions yet.</td></tr>
-                ) : items.map((it) => (
+                ) : paginate(items, page, 10).rows.map((it) => (
                   <tr key={it.id}>
                     <td>#{it.id}</td>
                     <td>{TYPE_LABELS[it.type] || it.type}</td>
@@ -148,7 +151,7 @@ export default function SupportInbox({ showSuccess, showError }) {
                     <td>{it.orderRef ? `#${it.orderRef}` : '—'}</td>
                     <td>{it.reason || '—'}</td>
                     <td><span className={`status-badge ${it.status === 'Resolved' ? 'delivered' : it.status === 'Closed' ? 'cancelled' : 'pending'}`}>{it.status}</span></td>
-                    <td>{new Date(it.createdAt).toLocaleDateString()}</td>
+                    <td>{formatDate(it.createdAt)}</td>
                     <td>
                       <Button size="sm" variant="outline" onClick={() => openItem(it)}>Review</Button>
                     </td>
@@ -158,6 +161,7 @@ export default function SupportInbox({ showSuccess, showError }) {
             </table>
           )}
         </div>
+        <GridPagination total={items.length} page={page} onPageChange={setPage} />
       </div>
     </div>
   )

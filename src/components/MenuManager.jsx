@@ -342,7 +342,7 @@ export default function MenuManager({
       <div className="admin-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
         <div>
           <h1>Navigation Menus</h1>
-          <p className="admin-subtitle">Build WordPress-style header &amp; footer menus with pages, categories, custom links, and dropdown sub-menus.</p>
+          <p className="admin-subtitle">Build header &amp; footer menus with pages, categories, custom links, and dropdown sub-menus.</p>
         </div>
         <button type="button" className="btn-red" onClick={() => loadIntoEditor(null)}>+ Create New Menu</button>
       </div>

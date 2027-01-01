@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { getEmailLogs, getEmailTemplates, sendTestEmail, retryEmailLog } from '../api/index.js'
 import Button from './Button.jsx'
+import { formatDateTime } from '../utils/format.js'
 
 export default function EmailCenterManager({ onOpenSettings, showSuccess, showError }) {
   const [tab, setTab] = useState('logs') // 'logs' | 'templates'
@@ -116,7 +117,7 @@ export default function EmailCenterManager({ onOpenSettings, showSuccess, showEr
                     <tr><td colSpan={7} className="admin-empty">No email logs recorded yet.</td></tr>
                   ) : logs.map((l) => (
                     <tr key={l.id}>
-                      <td style={{ fontSize: '0.8rem', color: '#64748b', whiteSpace: 'nowrap' }}>{new Date(l.lastAttemptAt || l.createdAt).toLocaleString()}</td>
+                      <td style={{ fontSize: '0.8rem', color: '#64748b', whiteSpace: 'nowrap' }}>{formatDateTime(l.lastAttemptAt || l.createdAt)}</td>
                       <td><b>{l.recipient}</b></td>
                       <td>
                         <div>{l.subject}</div>

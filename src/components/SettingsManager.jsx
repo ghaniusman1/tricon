@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { getServerConfig, updateServerConfig } from '../api/index.js'
+import { getServerConfig, updateServerConfig, uploadAdminImage } from '../api/index.js'
+import { resolveSocialIconClass } from '../utils/socialIcons.js'
 
 const GROUPS = [
   {
@@ -10,11 +11,13 @@ const GROUPS = [
     fields: [
       { key: 'site.title', label: 'Site Title', placeholder: 'Tricon' },
       { key: 'site.logo', label: 'Logo Text', placeholder: 'tricon.' },
-      { key: 'site.logo_url', label: 'Logo Image URL (optional)', placeholder: 'https://example.com/logo.png', helper: 'If provided, displays an image logo in the header and footer instead of logo text.' },
-      { key: 'site.favicon_url', label: 'Favicon URL (optional)', placeholder: 'https://example.com/favicon.png', helper: 'Custom browser tab icon (.ico, .png, or .svg). Leave blank to use the default favicon.' },
+      { key: 'site.logo_url', label: 'Logo Image (URL or Upload)', type: 'image', placeholder: 'https://example.com/logo.png', helper: 'Displays an image logo in the header and footer instead of logo text.' },
+      { key: 'site.favicon_url', label: 'Favicon (URL or Upload)', type: 'image', placeholder: 'https://example.com/favicon.png', helper: 'Custom browser tab icon (.png, .jpg, .webp upload or .ico/.svg URL).' },
       { key: 'site.tagline', label: 'Tagline', placeholder: 'Smarter shopping, better living.' },
       { key: 'site.description', label: 'Footer Description', type: 'textarea', placeholder: 'Short description shown in the footer.' },
       { key: 'site.copyright', label: 'Copyright Text', placeholder: '© {year} Tricon. All rights reserved.', helper: 'Use {year} for the current year.' },
+      { key: 'footer.designed_by', label: 'Designed & Developed By Text', placeholder: 'Designed & Developed by Tricon', helper: 'Optional credit text shown in the footer bottom bar. Leave blank to hide.' },
+      { key: 'footer.designed_by_url', label: 'Designed & Developed By URL (optional)', placeholder: 'https://example.com', helper: 'Optional link for the credit text.' },
     ],
   },
   {
@@ -48,6 +51,7 @@ const GROUPS = [
       { key: 'shipping.free_threshold', label: 'Free Shipping Threshold ($)', type: 'number', placeholder: '10' },
       { key: 'shipping.flat_rate', label: 'Flat Shipping Rate ($)', type: 'number', placeholder: '5.99' },
       { key: 'shipping.return_days', label: 'Return Window (days)', type: 'number', placeholder: '30' },
+      { key: 'shipping.couriers', label: 'Shipping Couriers (comma-separated)', placeholder: 'UPS, USPS, FedEx, DHL, Amazon Logistics, OnTrac', helper: 'Couriers available when updating order status or creating shipments.' },
       { key: 'tax.enabled', label: 'Enable Sales Tax at Checkout', type: 'boolean', helper: 'Automatically calculate sales tax on orders.' },
       { key: 'tax.rate', label: 'Sales Tax Rate (%)', type: 'number', placeholder: '0', helper: 'Percentage applied to discounted subtotal when tax is enabled.' },
       { key: 'catalog.show_stock', label: 'Show Available Stock Quantity on Product Pages', type: 'boolean', helper: 'Displays live available stock count on product detail pages.' },
@@ -69,12 +73,27 @@ const GROUPS = [
     id: 'social',
     title: 'Social Media',
     icon: '🌐',
-    description: 'Social profile URLs linked from the footer.',
+    description: 'Dynamically add any social media accounts with automatic Font Awesome icons.',
     fields: [
-      { key: 'social.facebook', label: 'Facebook URL', placeholder: 'https://facebook.com/yourstore' },
-      { key: 'social.instagram', label: 'Instagram URL', placeholder: 'https://instagram.com/yourstore' },
-      { key: 'social.x', label: 'X / Twitter URL', placeholder: 'https://x.com/yourstore' },
-      { key: 'social.youtube', label: 'YouTube URL', placeholder: 'https://youtube.com/@yourstore' },
+      { key: 'social.accounts_json', label: 'Social Media Accounts', type: 'social_accounts', helper: 'Add any social platform (Facebook, Instagram, TikTok, X, YouTube, LinkedIn, WhatsApp, etc.). Font Awesome icons are matched automatically or can be customized.' },
+    ],
+  },
+  {
+    id: 'invoice',
+    title: 'Invoice & Packing Slip',
+    icon: '🧾',
+    description: 'Configure company details, logo, tax ID, QR code, and footer notes on printed invoices and packing slips.',
+    fields: [
+      { key: 'invoice.company_name', label: 'Company / Store Name on Invoice', placeholder: 'Tricon Traders' },
+      { key: 'invoice.logo_url', label: 'Invoice Logo (URL or Upload)', type: 'image', placeholder: 'https://example.com/logo.png', helper: 'Optional logo displayed on printed invoices. Falls back to Site Logo if blank.' },
+      { key: 'invoice.company_address', label: 'Company Address', type: 'textarea', placeholder: '123 Commerce Street, New York, NY 10001' },
+      { key: 'invoice.company_phone', label: 'Invoice Phone', placeholder: '+1 (555) 123-4567' },
+      { key: 'invoice.company_email', label: 'Invoice Email', placeholder: 'billing@tricon.com' },
+      { key: 'invoice.tax_id', label: 'Tax / EIN / Registration ID (optional)', placeholder: 'EIN: 12-3456789' },
+      { key: 'invoice.prefix', label: 'Invoice Number Prefix', placeholder: 'INV-' },
+      { key: 'invoice.show_qr', label: 'Show Order QR Code on Invoice & Packing Slip', type: 'boolean', helper: 'Displays a scannable QR code linking directly to the order tracking details.' },
+      { key: 'invoice.footer_note', label: 'Invoice Footer / Computerized Slip Note', type: 'textarea', placeholder: 'This is a computer-generated invoice and does not require a physical signature or stamp.' },
+      { key: 'invoice.thank_you', label: 'Thank You Line', placeholder: 'Thank you for shopping with us!' },
     ],
   },
   {
@@ -90,7 +109,10 @@ const GROUPS = [
   },
 ]
 
-const KNOWN_KEYS = new Set(GROUPS.flatMap((g) => g.fields.map((f) => f.key)))
+const KNOWN_KEYS = new Set([
+  ...GROUPS.flatMap((g) => g.fields.map((f) => f.key)),
+  'shipping.zones_json',
+])
 
 export default function SettingsManager({
   settings = {},
@@ -108,6 +130,25 @@ export default function SettingsManager({
   const [srv, setSrv] = useState(null)
   const [srvLoading, setSrvLoading] = useState(false)
   const [srvSaving, setSrvSaving] = useState(false)
+  const [uploadingKey, setUploadingKey] = useState('')
+
+  const handleImageUpload = async (key, e) => {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+    setUploadingKey(key)
+    try {
+      const res = await uploadAdminImage(file)
+      if (res?.url) {
+        setField(key, res.url)
+        showSuccess?.('Image uploaded. Click Save Settings to apply.')
+      }
+    } catch (err) {
+      showError?.(err.message || 'Image upload failed')
+    } finally {
+      setUploadingKey('')
+    }
+  }
 
   useEffect(() => {
     setDraft({ ...(settings || {}) })
@@ -356,6 +397,110 @@ export default function SettingsManager({
                         />
                         <span>{(draft[f.key] ?? 'true') !== 'false' ? 'Enabled (guests can place orders)' : 'Disabled (login required)'}</span>
                       </label>
+                    ) : f.type === 'social_accounts' ? (() => {
+                      let list = []
+                      try { list = JSON.parse(draft[f.key] || '[]'); if (!Array.isArray(list)) list = [] } catch { list = [] }
+                      const saveList = (next) => setField(f.key, JSON.stringify(next))
+                      return (
+                        <div style={{ display: 'grid', gap: 10 }}>
+                          {list.length === 0 && (
+                            <div className="wp-empty-dashed">
+                              No social accounts added yet. Click "+ Add Social Account" to add one.
+                            </div>
+                          )}
+                          {list.map((acc, idx) => {
+                            const iconCls = resolveSocialIconClass(acc)
+                            return (
+                              <div key={idx} style={{ display: 'grid', gridTemplateColumns: '40px 1fr 1.4fr 1fr auto', gap: 8, alignItems: 'center' }}>
+                                <span style={{ width: 38, height: 38, borderRadius: 8, background: '#eff6ff', color: '#0046be', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '1rem' }} title={iconCls}>
+                                  <i className={iconCls} aria-hidden="true" />
+                                </span>
+                                <input
+                                  className="admin-input"
+                                  placeholder="Platform (e.g. Instagram)"
+                                  value={acc.name || ''}
+                                  onChange={(e) => {
+                                    const next = list.map((x, i) => i === idx ? { ...x, name: e.target.value } : x)
+                                    saveList(next)
+                                  }}
+                                />
+                                <input
+                                  className="admin-input"
+                                  placeholder="Profile URL (https://…)"
+                                  value={acc.url || ''}
+                                  onChange={(e) => {
+                                    const next = list.map((x, i) => i === idx ? { ...x, url: e.target.value } : x)
+                                    saveList(next)
+                                  }}
+                                />
+                                <input
+                                  className="admin-input"
+                                  placeholder="FA class (auto)"
+                                  value={acc.icon || ''}
+                                  onChange={(e) => {
+                                    const next = list.map((x, i) => i === idx ? { ...x, icon: e.target.value } : x)
+                                    saveList(next)
+                                  }}
+                                />
+                                <button
+                                  type="button"
+                                  className="admin-btn-sm del"
+                                  onClick={() => saveList(list.filter((_, i) => i !== idx))}
+                                >
+                                  Remove
+                                </button>
+                              </div>
+                            )
+                          })}
+                          <div>
+                            <button
+                              type="button"
+                              className="admin-btn-sm"
+                              onClick={() => saveList([...list, { name: '', url: '', icon: '' }])}
+                            >
+                              + Add Social Account
+                            </button>
+                          </div>
+                        </div>
+                      )
+                    })() : f.type === 'image' ? (
+                      <div>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <input
+                            className="admin-input"
+                            style={{ flex: 1, minWidth: 220 }}
+                            type="text"
+                            placeholder={f.placeholder}
+                            value={draft[f.key] ?? ''}
+                            onChange={(e) => setField(f.key, e.target.value)}
+                          />
+                          <label className="admin-btn-sm" style={{ cursor: 'pointer', whiteSpace: 'nowrap', margin: 0 }}>
+                            {uploadingKey === f.key ? 'Uploading…' : 'Upload Image'}
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              style={{ display: 'none' }}
+                              disabled={uploadingKey === f.key}
+                              onChange={(e) => handleImageUpload(f.key, e)}
+                            />
+                          </label>
+                          {draft[f.key] && (
+                            <button type="button" className="admin-btn-sm del" onClick={() => setField(f.key, '')}>
+                              Clear
+                            </button>
+                          )}
+                        </div>
+                        <small style={{ color: '#64748b', display: 'block', marginTop: 4 }}>
+                          {f.key === 'site.favicon_url'
+                            ? 'Recommended: 64×64 px (1:1 square PNG/WebP)'
+                            : 'Recommended: 400×120 px (transparent PNG/WebP)'}
+                        </small>
+                        {draft[f.key] && (
+                          <div className="wp-img-preview-box">
+                            <img src={draft[f.key]} alt={`${f.label} preview`} style={{ maxHeight: f.key === 'site.favicon_url' ? 32 : 44, display: 'block' }} />
+                          </div>
+                        )}
+                      </div>
                     ) : (
                       <input
                         className="admin-input"
@@ -365,61 +510,9 @@ export default function SettingsManager({
                         onChange={(e) => setField(f.key, e.target.value)}
                       />
                     )}
-                    {f.key === 'site.logo_url' && draft['site.logo_url'] && (
-                      <div style={{ marginTop: 6, padding: 8, border: '1px solid #e5e7eb', borderRadius: 8, background: '#f9fafb', display: 'inline-block' }}>
-                        <img src={draft['site.logo_url']} alt="Logo preview" style={{ maxHeight: 42, display: 'block' }} />
-                      </div>
-                    )}
                     {f.helper && <small style={{ color: '#6b7280' }}>{f.helper}</small>}
                   </div>
                 ))}
-
-                {activeGroup === 'shipping' && (() => {
-                  let zones = []
-                  try { zones = JSON.parse(draft['shipping.zones_json'] || '[]') } catch { zones = [] }
-                  if (!Array.isArray(zones)) zones = []
-                  const updateZones = (next) => setField('shipping.zones_json', JSON.stringify(next))
-                  return (
-                    <div style={{ marginTop: 14, padding: 14, border: '1px solid #e2e8f0', borderRadius: 10, background: '#f8fafc' }}>
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
-                        <div>
-                          <h4 style={{ margin: 0 }}>US State-Based Shipping Zones</h4>
-                          <small style={{ color: '#64748b' }}>Configure free shipping zones or custom rates for specific US states (e.g. CA, NY, TX).</small>
-                        </div>
-                        <button type="button" className="admin-btn-sm" onClick={() => updateZones([...zones, { name: 'Free Shipping Zone', states: [], flatRate: 0, freeThreshold: 0, isFree: true }])}>+ Add Zone</button>
-                      </div>
-                      {zones.length === 0 ? (
-                        <p style={{ margin: 0, color: '#64748b', fontSize: '0.84rem' }}>No custom state zones configured. Global shipping rate applies to all US states.</p>
-                      ) : zones.map((z, idx) => (
-                        <div key={idx} style={{ background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, padding: 10, marginBottom: 8 }}>
-                          <div className="admin-form-row">
-                            <div className="wp-field">
-                              <label>Zone Name</label>
-                              <input className="admin-input" value={z.name || ''} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, name: e.target.value }; updateZones(n) }} />
-                            </div>
-                            <div className="wp-field">
-                              <label>US States (comma-separated, e.g. CA, NY, TX)</label>
-                              <input className="admin-input" value={(z.states || []).join(', ')} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, states: e.target.value.split(',').map((s) => s.trim().toUpperCase()).filter(Boolean) }; updateZones(n) }} />
-                            </div>
-                          </div>
-                          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginTop: 6 }}>
-                            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.84rem' }}>
-                              <input type="checkbox" checked={Boolean(z.isFree)} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, isFree: e.target.checked }; updateZones(n) }} />
-                              <span>Always Free Shipping</span>
-                            </label>
-                            {!z.isFree && (
-                              <>
-                                <input type="number" className="admin-input" style={{ width: 110 }} placeholder="Flat $" value={z.flatRate ?? 0} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, flatRate: Number(e.target.value) }; updateZones(n) }} />
-                                <input type="number" className="admin-input" style={{ width: 130 }} placeholder="Free over $" value={z.freeThreshold ?? 0} onChange={(e) => { const n = [...zones]; n[idx] = { ...z, freeThreshold: Number(e.target.value) }; updateZones(n) }} />
-                              </>
-                            )}
-                            <button type="button" className="admin-btn-sm del" onClick={() => updateZones(zones.filter((_, i) => i !== idx))}>Remove</button>
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )
-                })()}
 
                 {activeGroup === 'social' && (() => {
                   let accounts = []

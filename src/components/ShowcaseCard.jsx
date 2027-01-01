@@ -15,13 +15,15 @@ export default function ShowcaseCard({ p, badge, tone = 'brand' }) {
   const displayPrice = p.effectivePrice > 0 ? p.effectivePrice : p.price
   const displayOldPrice = p.categoryDiscountPercent > 0 ? Math.max(p.oldPrice || 0, p.price) : p.oldPrice
   const displayDiscount = p.effectiveDiscount > 0 ? p.effectiveDiscount : p.discount
+  const autoBadge = badge || (p.isHot ? '🔥 HOT' : p.isFeatured ? '⭐ FEATURED' : p.isNew ? '✨ NEW' : '')
+  const autoTone = badge ? tone : (p.isNew && !p.isHot && !p.isFeatured ? 'fresh' : tone)
 
   return (
     <>
     <div className="tcard">
       <Link to={`/p/${p.slug || p.id}`} className="timg">
         <img src={p.image} alt={p.title} loading="lazy" onError={(e) => { e.target.src = PLACEHOLDER }} />
-        {badge && <span className={`rank ${tone}`}>{badge}</span>}
+        {autoBadge && <span className={`rank ${autoTone}`}>{autoBadge}</span>}
         {displayDiscount > 0 && <span className="tdisc">-{displayDiscount}%</span>}
         <WishlistHeart product={p} style={{ position: 'absolute', top: 8, right: 8, fontSize: 18 }} />
         <button

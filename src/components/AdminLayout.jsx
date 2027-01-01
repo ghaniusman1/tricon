@@ -1,7 +1,8 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../context/AuthContext.jsx'
 import { useSettings } from '../context/SettingsContext.jsx'
+import { formatDate } from '../utils/format.js'
 
 const navGroups = [
   {
@@ -25,7 +26,8 @@ const navGroups = [
     title: 'Sales & Customers',
     items: [
       { key: 'orders', to: '/admin?tab=orders', label: 'Orders', icon: '🧾' },
-      { key: 'fulfillment', to: '/admin?tab=fulfillment', label: 'Fulfillment', icon: '🚚' },
+      { key: 'fulfillment', to: '/admin?tab=fulfillment', label: 'Logistics & Couriers', icon: '🚚' },
+      { key: 'shipping_zones', to: '/admin?tab=shipping_zones', label: 'Shipping Zones', icon: '🗺️' },
       { key: 'payments', to: '/admin?tab=payments', label: 'Payments', icon: '💳' },
       { key: 'reports', to: '/admin?tab=reports', label: 'Reports', icon: '📉' },
       { key: 'emails', to: '/admin?tab=emails', label: 'Email Center', icon: '✉️' },
@@ -61,6 +63,49 @@ export default function AdminLayout({ children, activeTab, onTabChange, allowedT
   const nav = useNavigate()
   const [collapsed, setCollapsed] = useState(false)
   const [mobileOpen, setMobileOpen] = useState(false)
+  const [themeMenuOpen, setThemeMenuOpen] = useState(false)
+  const themeMenuRef = useRef(null)
+  const [themeMode, setThemeMode] = useState(() => {
+    try {
+      const saved = localStorage.getItem('tricon-admin-theme')
+      return saved === 'light' || saved === 'dark' || saved === 'system' ? saved : 'system'
+    } catch {
+      return 'system'
+    }
+  })
+  const [systemDark, setSystemDark] = useState(() => {
+    try { return window.matchMedia?.('(prefers-color-scheme: dark)')?.matches ?? false } catch { return false }
+  })
+
+  useEffect(() => {
+    const mq = window.matchMedia?.('(prefers-color-scheme: dark)')
+    if (!mq) return
+    const onChange = (e) => setSystemDark(e.matches)
+    mq.addEventListener?.('change', onChange)
+    return () => mq.removeEventListener?.('change', onChange)
+  }, [])
+
+  useEffect(() => {
+    if (!themeMenuOpen) return
+    const onDocClick = (e) => {
+      if (themeMenuRef.current && !themeMenuRef.current.contains(e.target)) setThemeMenuOpen(false)
+    }
+    const onKey = (e) => { if (e.key === 'Escape') setThemeMenuOpen(false) }
+    document.addEventListener('mousedown', onDocClick)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      document.removeEventListener('mousedown', onDocClick)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [themeMenuOpen])
+
+  const selectTheme = (mode) => {
+    setThemeMode(mode)
+    setThemeMenuOpen(false)
+    try { localStorage.setItem('tricon-admin-theme', mode) } catch {}
+  }
+
+  const dark = themeMode === 'dark' || (themeMode === 'system' && systemDark)
 
   const siteTitle = settings?.['site.title'] || 'Tricon'
   const sp = new URLSearchParams(search)
@@ -75,7 +120,7 @@ export default function AdminLayout({ children, activeTab, onTabChange, allowedT
   }
 
   return (
-    <div className="admin-shell">
+    <div className={`admin-shell${dark ? ' admin-dark' : ''}`}>
       {mobileOpen && (
         <div
           className="admin-sidebar-backdrop"
@@ -173,11 +218,45 @@ export default function AdminLayout({ children, activeTab, onTabChange, allowedT
             </div>
           </div>
           <div className="amm-topbar-right">
+            <div className="amm-theme-wrap" ref={themeMenuRef}>
+              <button
+                type="button"
+                className="amm-theme-btn"
+                onClick={() => setThemeMenuOpen((o) => !o)}
+                aria-haspopup="menu"
+                aria-expanded={themeMenuOpen}
+                aria-label="Theme mode"
+                title="Change theme mode"
+              >
+                {themeMode === 'light' ? '☀️ Light' : themeMode === 'dark' ? '🌙 Dark' : '💻 System'} <span aria-hidden="true">▾</span>
+              </button>
+              {themeMenuOpen && (
+                <div className="amm-theme-menu" role="menu" aria-label="Theme options">
+                  {[
+                    ['light', '☀️', 'Light'],
+                    ['dark', '🌙', 'Dark'],
+                    ['system', '💻', 'System'],
+                  ].map(([val, icon, label]) => (
+                    <button
+                      key={val}
+                      type="button"
+                      role="menuitemradio"
+                      aria-checked={themeMode === val}
+                      className={`amm-theme-option${themeMode === val ? ' active' : ''}`}
+                      onClick={() => selectTheme(val)}
+                    >
+                      <span>{icon} {label}</span>
+                      {themeMode === val && <span aria-hidden="true">✓</span>}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <Link to="/" className="amm-view-store" target="_blank" rel="noopener noreferrer">
               View Store ↗
             </Link>
             <span className="amm-date">
-              {new Date().toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}
+              {formatDate(new Date())}
             </span>
           </div>
         </header>

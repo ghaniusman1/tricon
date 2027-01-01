@@ -1,146 +1,174 @@
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
+import SEO from '../components/SEO.jsx'
 import { useCategories } from '../hooks.js'
+import { useSettings } from '../context/SettingsContext.jsx'
 import { catHref } from '../utils/format.js'
 
 export default function Categories() {
   const { data: categories, error, reload } = useCategories()
+  const { get } = useSettings()
+  const siteTitle = get('site.title', 'Tricon')
+  const [search, setSearch] = useState('')
+  const [filter, setFilter] = useState('all') // all | sale | subs
 
-  const parents = (categories || []).filter((c) => !c.parentId)
+  const parents = useMemo(() => (categories || []).filter((c) => !c.parentId), [categories])
   const childrenOf = (parentId) => (categories || []).filter((c) => c.parentId === parentId)
-  const orphans = (categories || []).filter((c) => c.parentId && !parents.some((p) => p.id === c.parentId))
-  const topList = [...parents, ...orphans]
+  const orphans = useMemo(
+    () => (categories || []).filter((c) => c.parentId && !parents.some((p) => p.id === c.parentId)),
+    [categories, parents],
+  )
+  const topList = useMemo(() => [...parents, ...orphans], [parents, orphans])
+
+  const filteredList = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return topList.filter((cat) => {
+      const subs = childrenOf(cat.id)
+      if (filter === 'sale' && !(cat.discountActive && Number(cat.discountPercent) > 0)) return false
+      if (filter === 'subs' && subs.length === 0) return false
+      if (!q) return true
+      return (
+        (cat.name || '').toLowerCase().includes(q) ||
+        (cat.description || '').toLowerCase().includes(q) ||
+        subs.some((s) => (s.name || '').toLowerCase().includes(q))
+      )
+    })
+  }, [topList, categories, search, filter])
 
   return (
-    <div className="container" style={{ padding: '28px 0 48px' }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 24 }}>
-        <div>
-          <h1 style={{ margin: 0, fontSize: '1.75rem', fontWeight: 800, color: '#0f172a' }}>Shop by Category</h1>
-          <p style={{ margin: '6px 0 0', color: '#64748b' }}>Choose a category to explore matching products and deals.</p>
+    <div className="container cat-hub-page">
+      <SEO
+        title={`Shop by Category - ${siteTitle}`}
+        description={`Browse all product categories and subcategories on ${siteTitle}.`}
+        canonical={`${window.location.origin}/categories`}
+      />
+
+      <div className="cat-hub-hero">
+        <div className="cat-hub-hero-copy">
+          <nav className="cat-hub-crumb" aria-label="Breadcrumb">
+            <Link to="/">Home</Link>
+            <span>/</span>
+            <span>Categories</span>
+          </nav>
+          <h1>Shop by Category</h1>
+          <p>Explore curated collections, seasonal deals, and subcategories across our store.</p>
         </div>
-        <Link to="/products" className="btn-red" style={{ textDecoration: 'none' }}>View All Products →</Link>
+
+        <div className="cat-hub-hero-actions">
+          <div className="cat-hub-search">
+            <input
+              type="search"
+              placeholder="Search categories…"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              aria-label="Search categories"
+            />
+          </div>
+          <div className="cat-hub-filters" role="group" aria-label="Filter categories">
+            <button type="button" className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>
+              All ({topList.length})
+            </button>
+            <button type="button" className={filter === 'sale' ? 'active' : ''} onClick={() => setFilter('sale')}>
+              On Sale
+            </button>
+            <button type="button" className={filter === 'subs' ? 'active' : ''} onClick={() => setFilter('subs')}>
+              With Subcategories
+            </button>
+          </div>
+          <Link to="/products" className="btn-red cat-hub-all-btn">
+            View All Products →
+          </Link>
+        </div>
       </div>
 
       {error && (
-        <div className="admin-card" style={{ padding: 24, textAlign: 'center' }}>
+        <div className="cat-hub-state">
           <p style={{ color: '#dc2626', marginBottom: 12 }}>Could not load categories.</p>
           <button type="button" className="btn-red" onClick={reload}>Retry</button>
         </div>
       )}
 
       {!categories && !error && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 16 }}>
+        <div className="cat-hub-grid">
           {Array.from({ length: 6 }, (_, i) => (
-            <div key={i} className="admin-card" style={{ height: 140, opacity: 0.5 }} />
+            <div key={i} className="cat-hub-card cat-hub-skeleton" />
           ))}
         </div>
       )}
 
-      {categories && topList.length === 0 && (
-        <div className="empty">
-          <h2>No categories available</h2>
-          <Link to="/products" className="btn-red">Browse all products</Link>
+      {categories && filteredList.length === 0 && (
+        <div className="cat-hub-state">
+          <h2>No matching categories</h2>
+          <p style={{ color: '#64748b', marginBottom: 16 }}>
+            {search || filter !== 'all' ? 'Try clearing your search or filter.' : 'Categories will appear here once added.'}
+          </p>
+          {(search || filter !== 'all') ? (
+            <button type="button" className="btn-red" onClick={() => { setSearch(''); setFilter('all') }}>
+              Reset Filters
+            </button>
+          ) : (
+            <Link to="/products" className="btn-red">Browse all products</Link>
+          )}
         </div>
       )}
 
-      {categories && topList.length > 0 && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 18 }}>
-          {topList.map((cat) => {
+      {categories && filteredList.length > 0 && (
+        <div className="cat-hub-grid">
+          {filteredList.map((cat) => {
             const subs = childrenOf(cat.id)
+            const hasDiscount = cat.discountActive && Number(cat.discountPercent) > 0
             return (
-              <div
-                key={cat.id || cat.slug}
-                className="admin-card"
-                style={{
-                  padding: 20,
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: 14,
-                  transition: 'transform 0.15s ease, box-shadow 0.15s ease',
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                    <Link
-                      to={catHref(cat.slug)}
-                      style={{ display: 'flex', alignItems: 'center', gap: 10, textDecoration: 'none', color: '#0f172a' }}
-                    >
-                      <span
-                        style={{
-                          width: 44,
-                          height: 44,
-                          borderRadius: 12,
-                          background: '#eff6ff',
-                          display: 'inline-flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                          fontSize: '1.35rem',
-                          overflow: 'hidden',
-                          flexShrink: 0,
-                        }}
-                      >
-                        {cat.imageUrl ? (
-                          <img src={cat.imageUrl} alt={cat.name} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }} />
-                        ) : (
-                          cat.icon || '📦'
-                        )}
-                      </span>
-                      <div>
-                        <h3 style={{ margin: 0, fontSize: '1.08rem', fontWeight: 700 }}>{cat.name}</h3>
-                        {subs.length > 0 && (
-                          <small style={{ color: '#64748b' }}>{subs.length} subcategories</small>
-                        )}
-                      </div>
+              <article key={cat.id || cat.slug} className="cat-hub-card">
+                <Link to={catHref(cat.slug)} className="cat-hub-media">
+                  {cat.imageUrl ? (
+                    <img src={cat.imageUrl} alt={cat.name} loading="lazy" />
+                  ) : (
+                    <div className="cat-hub-placeholder">
+                      <span>{(cat.name || '?').slice(0, 2).toUpperCase()}</span>
+                    </div>
+                  )}
+                  <div className="cat-hub-badges">
+                    {hasDiscount && (
+                      <span className="cat-hub-badge sale">{cat.discountPercent}% OFF</span>
+                    )}
+                    {typeof cat.productCount === 'number' && cat.productCount > 0 && (
+                      <span className="cat-hub-badge count">{cat.productCount} {cat.productCount === 1 ? 'item' : 'items'}</span>
+                    )}
+                  </div>
+                </Link>
+
+                <div className="cat-hub-body">
+                  <div className="cat-hub-head">
+                    <Link to={catHref(cat.slug)} className="cat-hub-title">
+                      <h3>{cat.name}</h3>
                     </Link>
-                    {cat.discountActive && Number(cat.discountPercent) > 0 && (
-                      <span className="status-badge delivered">{cat.discountPercent}% OFF</span>
+                    {subs.length > 0 && (
+                      <span className="cat-hub-subcount">{subs.length} {subs.length === 1 ? 'subcategory' : 'subcategories'}</span>
                     )}
                   </div>
 
                   {cat.description && (
-                    <p style={{ margin: '10px 0 0', fontSize: '0.86rem', color: '#475569', lineHeight: 1.45 }}>
-                      {cat.description}
-                    </p>
+                    <p className="cat-hub-desc">{cat.description}</p>
                   )}
 
                   {subs.length > 0 && (
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 12 }}>
+                    <div className="cat-hub-subs">
                       {subs.map((sub) => (
-                        <Link
-                          key={sub.id || sub.slug}
-                          to={catHref(sub.slug)}
-                          style={{
-                            fontSize: '0.78rem',
-                            padding: '4px 10px',
-                            borderRadius: 99,
-                            background: '#f1f5f9',
-                            color: '#334155',
-                            textDecoration: 'none',
-                            fontWeight: 600,
-                          }}
-                        >
-                          {sub.name}
+                        <Link key={sub.id || sub.slug} to={catHref(sub.slug)} className="cat-hub-chip">
+                          {sub.imageUrl && <img src={sub.imageUrl} alt="" aria-hidden="true" />}
+                          <span>{sub.name}</span>
                         </Link>
                       ))}
                     </div>
                   )}
-                </div>
 
-                <Link
-                  to={catHref(cat.slug)}
-                  style={{
-                    fontSize: '0.86rem',
-                    fontWeight: 700,
-                    color: '#0046BE',
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 4,
-                  }}
-                >
-                  Browse {cat.name} →
-                </Link>
-              </div>
+                  <div className="cat-hub-footer">
+                    <Link to={catHref(cat.slug)} className="cat-hub-cta">
+                      Explore {cat.name} →
+                    </Link>
+                  </div>
+                </div>
+              </article>
             )
           })}
         </div>

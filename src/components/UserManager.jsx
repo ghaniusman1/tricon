@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import GridPagination, { paginate } from './GridPagination.jsx'
 import {
   createAdminUser,
   updateAdminUser,
@@ -13,7 +14,7 @@ import {
   saveUserNotes,
 } from '../api/index.js'
 import Button from './Button.jsx'
-import { money } from '../utils/format.js'
+import { money, formatDate } from '../utils/format.js'
 
 const ALL_MODULES = [
   ['dashboard', 'Dashboard'],
@@ -60,6 +61,7 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
   }
   const [newRoleName, setNewRoleName] = useState('')
   const [search, setSearch] = useState('')
+  const [page, setPage] = useState(1)
   const [roleFilter, setRoleFilter] = useState('all')
   const [saving, setSaving] = useState(false)
 
@@ -328,8 +330,8 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
           <div className="admin-view-details" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, background: '#f8fafc', padding: 12, borderRadius: 8 }}>
             <div><small style={{ color: '#64748b' }}>Email</small><div><b>{viewing.email}</b></div></div>
             <div><small style={{ color: '#64748b' }}>Last Address</small><div><b>{crmData?.lastAddress || '—'}</b></div></div>
-            <div><small style={{ color: '#64748b' }}>First Purchase</small><div><b>{crmData?.firstPurchaseAt ? new Date(crmData.firstPurchaseAt).toLocaleDateString() : '—'}</b></div></div>
-            <div><small style={{ color: '#64748b' }}>Last Purchase</small><div><b>{crmData?.lastPurchaseAt ? new Date(crmData.lastPurchaseAt).toLocaleDateString() : '—'}</b></div></div>
+            <div><small style={{ color: '#64748b' }}>First Purchase</small><div><b>{formatDate(crmData?.firstPurchaseAt)}</b></div></div>
+            <div><small style={{ color: '#64748b' }}>Last Purchase</small><div><b>{formatDate(crmData?.lastPurchaseAt)}</b></div></div>
           </div>
           <div className="wp-field">
             <label>Internal CRM Notes</label>
@@ -346,7 +348,7 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
                   {crmData.orders.map((o) => (
                     <tr key={o.id}>
                       <td><b>#{o.id}</b></td>
-                      <td>{new Date(o.createdAt).toLocaleDateString()}</td>
+                      <td>{formatDate(o.createdAt)}</td>
                       <td style={{ textTransform: 'uppercase' }}>{o.paymentMethod || 'cod'}</td>
                       <td>{o.paymentStatus}</td>
                       <td>{o.status}</td>
@@ -379,7 +381,7 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
             <tbody>
               {filtered.length === 0 ? (
                 <tr><td colSpan={6} className="admin-empty">No users found.</td></tr>
-              ) : filtered.map((u) => {
+              ) : paginate(filtered, page, 10).rows.map((u) => {
                 const initials = (u.fullName || u.email || '?').trim().charAt(0).toUpperCase()
                 return (
                 <tr key={u.id}>
@@ -396,7 +398,7 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
                     <div style={{ fontWeight: 600 }}>{u.orderCount ?? 0} orders</div>
                     <div style={{ fontSize: '0.78rem', color: '#059669', fontWeight: 600 }}>${Number(u.totalSpent ?? 0).toFixed(2)}</div>
                   </td>
-                  <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{u.createdAt ? new Date(u.createdAt).toLocaleDateString() : '—'}</td>
+                  <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{formatDate(u.createdAt)}</td>
                   <td>
                     <select value={u.roles?.[0] || 'Customer'} onChange={(e) => handleQuickRole(u, e.target.value)} className="admin-role-select">
                       {roleNames.map((rn) => <option key={rn} value={rn}>{rn}</option>)}
@@ -419,6 +421,7 @@ export default function UserManager({ users = [], onReload, showSuccess, showErr
             </tbody>
           </table>
         </div>
+        <GridPagination total={filtered.length} page={page} onPageChange={setPage} />
       </div>
     </div>
   )

@@ -49,6 +49,40 @@ public class FulfillmentController(
             ? Math.Round(deliveredList.Average(o => Math.Max(0, (o.DeliveredAt!.Value - o.ShippedAt!.Value).TotalHours)), 1)
             : 0;
 
+        var courierReport = allOrders
+            .Where(o => !string.IsNullOrWhiteSpace(o.Carrier) || o.Shipments.Any(s => !string.IsNullOrWhiteSpace(s.Carrier)))
+            .GroupBy(o =>
+            {
+                var c = !string.IsNullOrWhiteSpace(o.Carrier)
+                    ? o.Carrier.Trim()
+                    : (o.Shipments.Select(s => s.Carrier).FirstOrDefault(x => !string.IsNullOrWhiteSpace(x)) ?? "Unassigned").Trim();
+                return c;
+            }, StringComparer.OrdinalIgnoreCase)
+            .Select(g =>
+            {
+                var ordList = g.ToList();
+                var shipList = ordList.SelectMany(o => o.Shipments).ToList();
+                var delivWithTime = ordList.Where(o => o.ShippedAt.HasValue && o.DeliveredAt.HasValue).ToList();
+                var deliveredCount = ordList.Count(o => o.FulfillmentStatus == "Delivered" || o.Status == "Delivered");
+                return new
+                {
+                    carrier = g.Key,
+                    totalOrders = ordList.Count,
+                    totalShipments = shipList.Count,
+                    inTransit = ordList.Count(o => o.FulfillmentStatus == "Shipped" || o.FulfillmentStatus == "InTransit" || o.Status == "Shipped"),
+                    delivered = deliveredCount,
+                    exceptions = ordList.Count(o => o.FulfillmentStatus == "FailedDelivery" || o.FulfillmentStatus == "Returned"),
+                    deliveryRate = ordList.Count > 0 ? Math.Round(deliveredCount * 100.0 / ordList.Count, 1) : 0,
+                    avgDeliveryHours = delivWithTime.Count > 0
+                        ? Math.Round(delivWithTime.Average(o => Math.Max(0, (o.DeliveredAt!.Value - o.ShippedAt!.Value).TotalHours)), 1)
+                        : 0,
+                    totalShippingCost = shipList.Count > 0 ? shipList.Sum(s => s.ShippingCost) : ordList.Sum(o => o.ShippingCost),
+                    orderValue = ordList.Where(o => o.Status != "Cancelled").Sum(o => o.Total),
+                };
+            })
+            .OrderByDescending(c => c.totalOrders)
+            .ToList();
+
         return Ok(new
         {
             analytics = new
@@ -63,6 +97,7 @@ public class FulfillmentController(
                 shippingRevenue = allOrders.Where(o => o.Status != "Cancelled").Sum(o => o.ShippingCost),
                 totalShippingCost = allShipments.Sum(s => s.ShippingCost),
             },
+            courierReport,
             orders = filtered.Select(o => new
             {
                 o.Id,

@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react'
 import { getAdminPayments } from '../api/index.js'
 import Button from './Button.jsx'
-import { money } from '../utils/format.js'
+import GridPagination, { paginate } from './GridPagination.jsx'
+import { money, formatDate } from '../utils/format.js'
 
 export default function PaymentsManager({ showError }) {
   const [rows, setRows] = useState([])
   const [loading, setLoading] = useState(true)
+  const [page, setPage] = useState(1)
   const [search, setSearch] = useState('')
   const [methodFilter, setMethodFilter] = useState('all')
   const [statusFilter, setStatusFilter] = useState('all')
@@ -93,7 +95,7 @@ export default function PaymentsManager({ showError }) {
                 <tr><td colSpan={7} className="admin-empty">Loading transactions…</td></tr>
               ) : filtered.length === 0 ? (
                 <tr><td colSpan={7} className="admin-empty">No matching transactions</td></tr>
-              ) : filtered.map((r) => (
+              ) : paginate(filtered, page, 10).rows.map((r) => (
                 <tr key={r.orderId}>
                   <td><b>#{r.orderId}</b></td>
                   <td><code style={{ fontSize: '0.78rem', background: '#f1f5f9', padding: '2px 6px', borderRadius: 4 }}>{r.transactionId}</code></td>
@@ -104,12 +106,13 @@ export default function PaymentsManager({ showError }) {
                   <td style={{ textTransform: 'uppercase', fontWeight: 600, fontSize: '0.82rem' }}>{r.method}</td>
                   <td><b>{money(r.amount)}</b></td>
                   <td><span className={`status-badge ${r.status === 'Paid' ? 'delivered' : r.status === 'Failed' ? 'cancelled' : 'pending'}`}>{r.status}</span></td>
-                  <td style={{ fontSize: '0.82rem', color: '#64748b' }}>{new Date(r.paidAt || r.createdAt).toLocaleDateString()}</td>
+                  <td style={{ fontSize: '0.82rem', color: '#64748b' }}>{formatDate(r.paidAt || r.createdAt)}</td>
                 </tr>
               ))}
             </tbody>
           </table>
         </div>
+        <GridPagination total={filtered.length} page={page} onPageChange={setPage} />
       </div>
     </div>
   )

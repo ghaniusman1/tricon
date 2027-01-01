@@ -31,6 +31,10 @@ public class Product
 
     public bool FreeShipping { get; set; }
 
+    public bool IsHot { get; set; }
+    public bool IsFeatured { get; set; }
+    public bool IsNew { get; set; }
+
     /// <summary>Primary thumbnail shown in listing cards.</summary>
     public string Image { get; set; } = string.Empty;
 

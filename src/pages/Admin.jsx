@@ -22,6 +22,8 @@ import ReportsManager from '../components/ReportsManager.jsx'
 import PaymentsManager from '../components/PaymentsManager.jsx'
 import FulfillmentManager from '../components/FulfillmentManager.jsx'
 import EmailCenterManager from '../components/EmailCenterManager.jsx'
+import ShippingZoneManager from '../components/ShippingZoneManager.jsx'
+import GridPagination, { paginate } from '../components/GridPagination.jsx'
 import {
   getAdminUsers, setUserRole,
   getAdminOrders, getAdminOrder, setOrderStatus, bulkUpdateOrderStatus,
@@ -38,7 +40,7 @@ import {
   getSettings, updateSettings, getRolePermissions,
 } from '../api/index.js'
 import { useSettings } from '../context/SettingsContext.jsx'
-import { money } from '../utils/format.js'
+import { money, formatDate } from '../utils/format.js'
 
 /* ───────────────────── Grid Action Icons ───────────────────── */
 const ActionIcons = {
@@ -149,7 +151,7 @@ export default function AdminDashboard() {
   const { search } = useLocation()
   const nav = useNavigate()
   const { showSuccess, showError, showInfo } = useToast()
-  const { invalidateCache } = useSettings()
+  const { invalidateCache, settings: storeSettings } = useSettings()
 
   const sp = new URLSearchParams(search)
   const [tab, setTab] = useState(sp.get('tab') || 'dashboard')
@@ -195,6 +197,9 @@ export default function AdminDashboard() {
   const [selectedCouponIds, setSelectedCouponIds] = useState([])
   const [selectedReviewIds, setSelectedReviewIds] = useState([])
   const [bulkStatus, setBulkStatus] = useState('Processing')
+  const [gridPages, setGridPages] = useState({ products: 1, categories: 1, orders: 1, coupons: 1, banners: 1, reviews: 1 })
+  const setGridPage = (key, p) => setGridPages((prev) => ({ ...prev, [key]: p }))
+  const [statusModal, setStatusModal] = useState(null) // { order, status, carrier, trackingNumber }
 
   const canAccessAdmin = user?.role === 'Admin' || user?.role === 'Editor'
   useEffect(() => { if (canAccessAdmin) loadAll() }, [user?.role])
@@ -300,14 +305,33 @@ export default function AdminDashboard() {
   const closeModals = () => { setOpenModal(null); setDelOpen(null); setViewOrder(null) }
 
   /* ───────────────────── Actions ───────────────────── */
-  const setStatus = async (id, status) => {
+  const setStatus = async (id, status, carrier = null, trackingNumber = null) => {
     try {
-      await setOrderStatus(id, status)
-      setOrders(orders.map((o) => o.id === id ? { ...o, status } : o))
+      await setOrderStatus(id, status, carrier, trackingNumber)
+      setOrders(orders.map((o) => o.id === id ? {
+        ...o,
+        status,
+        carrier: carrier !== null && carrier !== '' ? carrier : o.carrier,
+        trackingNumber: trackingNumber !== null && trackingNumber !== '' ? trackingNumber : o.trackingNumber,
+      } : o))
+      setStatusModal(null)
       closeModals()
       showSuccess('Order status updated')
     } catch (e) {
       showError(e.message || 'Failed to update order status')
+    }
+  }
+
+  const openStatusCourierPrompt = (order, nextStatus) => {
+    if (nextStatus === 'Processing' || nextStatus === 'Shipped' || nextStatus === 'Delivered') {
+      setStatusModal({
+        order,
+        status: nextStatus,
+        carrier: order.carrier || '',
+        trackingNumber: order.trackingNumber || '',
+      })
+    } else {
+      setStatus(order.id, nextStatus)
     }
   }
 
@@ -616,7 +640,7 @@ export default function AdminDashboard() {
                         <td>{o.customerName || 'Guest'}</td>
                         <td><span className={`status-badge ${o.status?.toLowerCase()}`}>{o.status}</span></td>
                         <td><b>{money(o.total)}</b></td>
-                        <td>{new Date(o.createdAt).toLocaleDateString()}</td>
+                        <td>{formatDate(o.createdAt, storeSettings)}</td>
                       </tr>
                     ))}
                     {recentOrders.length === 0 && <tr><td colSpan={5} className="admin-empty">No orders yet</td></tr>}
@@ -829,9 +853,10 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredProducts.map((p) => {
+                  {paginate(filteredProducts, gridPages.products, 10).rows.map((p) => {
                     const st = Number(p.stock) || 0
-                    const stockBadge = st <= 0 ? ['cancelled', 'Out of Stock'] : st <= 5 ? ['pending', `Low (${st})`] : ['delivered', `In Stock (${st})`]
+                    const lowThresh = Math.max(1, Number(storeSettings?.['inventory.low_stock_threshold'] || 5))
+                    const stockBadge = st <= 0 ? ['cancelled', 'Out of Stock'] : st <= lowThresh ? ['pending', `Low (${st})`] : ['delivered', `In Stock (${st})`]
                     return (
                     <tr key={p.id}>
                       <td>
@@ -851,6 +876,9 @@ export default function AdminDashboard() {
                               <span>#{p.id}</span>
                               {p.sku && <span>· SKU: {p.sku}</span>}
                               {p.freeShipping && <span style={{ color: '#059669', fontWeight: 600 }}>· Free Ship</span>}
+                              {p.isHot && <span style={{ color: '#dc2626', fontWeight: 700 }}>· 🔥 Hot</span>}
+                              {p.isFeatured && <span style={{ color: '#7c3aed', fontWeight: 700 }}>· ⭐ Featured</span>}
+                              {p.isNew && <span style={{ color: '#0284c7', fontWeight: 700 }}>· ✨ New</span>}
                             </div>
                           </div>
                         </div>
@@ -928,6 +956,7 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
+            <GridPagination total={filteredProducts.length} page={gridPages.products} onPageChange={(p) => setGridPage('products', p)} />
           </div>
 
           {openModal && openModal.entity === 'products' && openModal.type !== 'view' && (
@@ -1030,11 +1059,12 @@ export default function AdminDashboard() {
                         aria-label="Select all categories"
                       />
                     </th>
-                    <th>Category</th><th>Slug</th><th>Type</th><th>Discount</th><th>Actions</th>
+                    <th>Category</th><th>Slug</th><th>Type</th><th>Products</th><th>Discount</th><th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredCategories.map((c) => {
+                  {paginate(filteredCategories, gridPages.categories, 10).rows.map((c) => {
+                    const prodCount = products.filter((p) => p.categorySlug === c.slug || (Array.isArray(p.categorySlugs) && p.categorySlugs.includes(c.slug))).length
                     return (
                     <tr key={c.id}>
                       <td>
@@ -1046,12 +1076,14 @@ export default function AdminDashboard() {
                         />
                       </td>
                       <td>
-                        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                           {c.parentId ? <span style={{ color: '#64748b' }}>↳</span> : null}
                           {c.imageUrl ? (
-                            <img src={c.imageUrl} alt="" style={{ width: 28, height: 28, borderRadius: 6, objectFit: 'cover', border: '1px solid #e2e8f0', flexShrink: 0 }} />
+                            <img src={c.imageUrl} alt={c.name} style={{ width: 34, height: 34, borderRadius: 8, objectFit: 'cover', border: '1px solid #e2e8f0', flexShrink: 0 }} />
                           ) : (
-                            c.icon && <span>{c.icon}</span>
+                            <span style={{ width: 34, height: 34, borderRadius: 8, background: '#f1f5f9', border: '1px solid #e2e8f0', color: '#94a3b8', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '0.78rem', fontWeight: 700, flexShrink: 0 }}>
+                              {(c.name || '?')[0]?.toUpperCase()}
+                            </span>
                           )}
                           <b>{c.name}</b>
                         </div>
@@ -1060,6 +1092,11 @@ export default function AdminDashboard() {
                       <td>
                         <span style={{ background: c.parentId ? '#f1f5f9' : '#eff6ff', color: c.parentId ? '#475569' : '#1d4ed8', padding: '3px 9px', borderRadius: 99, fontSize: '0.78rem', fontWeight: 600 }}>
                           {c.parentId ? 'Subcategory' : 'Parent'}
+                        </span>
+                      </td>
+                      <td>
+                        <span className="status-badge processing" style={{ fontWeight: 600 }}>
+                          {prodCount}
                         </span>
                       </td>
                       <td>{c.discountActive && Number(c.discountPercent) > 0 ? <span className="status-badge delivered">{c.discountPercent}% OFF</span> : <span style={{ color: '#9ca3af' }}>—</span>}</td>
@@ -1072,10 +1109,11 @@ export default function AdminDashboard() {
                       </td>
                     </tr>
                   )})}
-                  {filteredCategories.length === 0 && <tr><td colSpan={5} className="admin-empty">No matching categories</td></tr>}
+                  {filteredCategories.length === 0 && <tr><td colSpan={7} className="admin-empty">No matching categories</td></tr>}
                 </tbody>
               </table>
             </div>
+            <GridPagination total={filteredCategories.length} page={gridPages.categories} onPageChange={(p) => setGridPage('categories', p)} />
           </div>
 
           {openModal && openModal.entity === 'categories' && openModal.type !== 'view' && (
@@ -1208,11 +1246,11 @@ export default function AdminDashboard() {
                         aria-label="Select all orders"
                       />
                     </th>
-                    <th>Order #</th><th>Date</th><th>Customer</th><th>Payment</th><th>Status</th><th>Total</th><th>Actions</th>
+                    <th>Order #</th><th>Date</th><th>Customer</th><th>Shipping &amp; Items</th><th>Payment</th><th>Status</th><th>Total</th><th>Actions</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredOrders.map((o) => (
+                  {paginate(filteredOrders, gridPages.orders, 10).rows.map((o) => (
                     <tr key={o.id}>
                       <td>
                         <input
@@ -1222,20 +1260,33 @@ export default function AdminDashboard() {
                           aria-label={`Select order ${o.id}`}
                         />
                       </td>
-                      <td><b>#{o.id}</b></td>
-                      <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{o.createdAt ? new Date(o.createdAt).toLocaleDateString() : '—'}</td>
                       <td>
-                        <div style={{ fontWeight: 600, color: '#0f172a' }}>{o.customerName}</div>
+                        <button type="button" className="btn-link" style={{ fontWeight: 700, padding: 0 }} onClick={() => openView('orders', o.id)}>
+                          #{o.id}
+                        </button>
+                      </td>
+                      <td style={{ fontSize: '0.82rem', color: '#64748b', whiteSpace: 'nowrap' }}>{o.createdAt ? formatDate(o.createdAt, storeSettings) : '—'}</td>
+                      <td>
+                        <div style={{ fontWeight: 600, color: '#0f172a', cursor: 'pointer' }} onClick={() => openView('orders', o.id)}>{o.customerName}</div>
                         <div style={{ fontSize: '0.78rem', color: '#64748b' }}>{o.customerEmail}</div>
+                      </td>
+                      <td style={{ fontSize: '0.8rem', maxWidth: 210 }}>
+                        <div style={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', color: '#334155' }} title={o.shippingAddress || ''}>
+                          {o.shippingAddress || '—'}
+                        </div>
+                        <div style={{ color: '#64748b', fontSize: '0.74rem', marginTop: 2 }}>
+                          {(o.items?.reduce((s, it) => s + (Number(it.qty) || 0), 0) || o.itemCount || 0)} item(s)
+                          {o.trackingNumber ? ` · ${o.carrier ? `${o.carrier} ` : ''}#${o.trackingNumber}` : ''}
+                        </div>
                       </td>
                       <td>
                         <div style={{ textTransform: 'uppercase', fontSize: '0.78rem', fontWeight: 600 }}>{o.paymentMethod || 'cod'}</div>
-                        <span className={`status-badge ${o.paymentStatus === 'Paid' ? 'delivered' : o.paymentStatus === 'Failed' ? 'cancelled' : 'pending'}`} style={{ marginTop: 2 }}>
+                        <span className={`status-badge ${o.paymentStatus === 'Paid' ? 'delivered' : o.paymentStatus === 'Refunded' ? 'refunded' : o.paymentStatus === 'Failed' ? 'cancelled' : 'pending'}`} style={{ marginTop: 2 }}>
                           {o.paymentStatus || 'Pending'}
                         </span>
                       </td>
                       <td>
-                        <select value={o.status} onChange={(e) => setStatus(o.id, e.target.value)} className="admin-status-select">
+                        <select value={o.status} onChange={(e) => openStatusCourierPrompt(o, e.target.value)} className={`admin-status-select status-badge ${(o.status || 'pending').toLowerCase()}`}>
                           <option value="Pending">Pending</option>
                           <option value="Processing">Processing</option>
                           <option value="Shipped">Shipped</option>
@@ -1251,11 +1302,69 @@ export default function AdminDashboard() {
                       </td>
                     </tr>
                   ))}
-                  {filteredOrders.length === 0 && <tr><td colSpan={8} className="admin-empty">No matching orders</td></tr>}
+                  {filteredOrders.length === 0 && <tr><td colSpan={9} className="admin-empty">No matching orders</td></tr>}
                 </tbody>
               </table>
             </div>
+            <GridPagination total={filteredOrders.length} page={gridPages.orders} onPageChange={(p) => setGridPage('orders', p)} />
           </div>
+
+          {statusModal && (() => {
+            const courierList = (storeSettings?.['shipping.couriers'] || 'UPS, USPS, FedEx, DHL, Amazon Logistics, OnTrac')
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean)
+            return (
+              <Modal open={true} onClose={() => setStatusModal(null)} title={`Update Order #${statusModal.order.id} Status`}>
+                <form
+                  className="admin-form-grid"
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    setStatus(statusModal.order.id, statusModal.status, statusModal.carrier || null, statusModal.trackingNumber || null)
+                  }}
+                >
+                  <div className="field">
+                    <label>New Status</label>
+                    <select
+                      className="admin-input"
+                      value={statusModal.status}
+                      onChange={(e) => setStatusModal({ ...statusModal, status: e.target.value })}
+                    >
+                      <option value="Pending">Pending</option>
+                      <option value="Processing">Processing</option>
+                      <option value="Shipped">Shipped</option>
+                      <option value="Delivered">Delivered</option>
+                      <option value="Cancelled">Cancelled</option>
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Assign Courier</label>
+                    <select
+                      className="admin-input"
+                      value={statusModal.carrier}
+                      onChange={(e) => setStatusModal({ ...statusModal, carrier: e.target.value })}
+                    >
+                      <option value="">Select courier (optional)…</option>
+                      {courierList.map((c) => <option key={c} value={c}>{c}</option>)}
+                    </select>
+                  </div>
+                  <div className="field">
+                    <label>Tracking Number (optional)</label>
+                    <input
+                      className="admin-input"
+                      placeholder="e.g. 1Z999AA10123456784"
+                      value={statusModal.trackingNumber}
+                      onChange={(e) => setStatusModal({ ...statusModal, trackingNumber: e.target.value })}
+                    />
+                  </div>
+                  <div className="modal-actions">
+                    <button type="button" className="btn-ghost" onClick={() => setStatusModal(null)}>Cancel</button>
+                    <button type="submit" className="btn-red">Update Status &amp; Courier</button>
+                  </div>
+                </form>
+              </Modal>
+            )
+          })()}
 
           {openModal && openModal.entity === 'orders' && openModal.type === 'view' && (
             <Modal open={true} onClose={closeModals} title={`Order #${(viewOrder ? viewOrder.id : findOrder(openModal.id)?.id) ?? ''}`}>
@@ -1302,7 +1411,7 @@ export default function AdminDashboard() {
           <div className="admin-page-header" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
             <div>
               <h1>Coupons ({coupons.length})</h1>
-              <p className="admin-subtitle">Manage WooCommerce-style promo codes, usage limits, and restrictions</p>
+              <p className="admin-subtitle">Manage promo codes, usage limits, and restrictions</p>
             </div>
             <button className="btn-red" onClick={() => openCreate('coupons')}>+ Add Coupon</button>
           </div>
@@ -1362,7 +1471,7 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredCoupons.map((c) => {
+                  {paginate(filteredCoupons, gridPages.coupons, 10).rows.map((c) => {
                     const exp = isExpired(c)
                     return (
                     <tr key={c.id}>
@@ -1384,7 +1493,7 @@ export default function AdminDashboard() {
                       </td>
                       <td>{Number(c.minOrderAmount) > 0 ? money(c.minOrderAmount) : <span style={{ color: '#9ca3af' }}>None</span>}</td>
                       <td>{c.usedCount || 0} / {c.usageLimit ? c.usageLimit : '∞'}</td>
-                      <td style={{ fontSize: '0.82rem', color: exp ? '#dc2626' : '#64748b' }}>{c.expiresAt ? new Date(c.expiresAt).toLocaleDateString() : 'Never'}</td>
+                      <td style={{ fontSize: '0.82rem', color: exp ? '#dc2626' : '#64748b' }}>{c.expiresAt ? formatDate(c.expiresAt, storeSettings) : 'Never'}</td>
                       <td>
                         <span className={`status-badge ${exp ? 'cancelled' : c.isActive ? 'delivered' : 'pending'}`}>
                           {exp ? 'Expired' : c.isActive ? 'Active' : 'Inactive'}
@@ -1403,6 +1512,7 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
+            <GridPagination total={filteredCoupons.length} page={gridPages.coupons} onPageChange={(p) => setGridPage('coupons', p)} />
           </div>
 
           {openModal && openModal.entity === 'coupons' && openModal.type !== 'view' && (
@@ -1419,7 +1529,7 @@ export default function AdminDashboard() {
                 <div><small style={{ color: '#64748b' }}>Min Spend</small><div><b>{money(vcp.minOrderAmount || 0)}</b></div></div>
                 <div><small style={{ color: '#64748b' }}>Usage</small><div><b>{vcp.usedCount || 0} / {vcp.usageLimit || 'Unlimited'}</b></div></div>
                 <div><small style={{ color: '#64748b' }}>Free Shipping</small><div><b>{vcp.freeShipping ? 'Yes' : 'No'}</b></div></div>
-                <div><small style={{ color: '#64748b' }}>Expires</small><div><b>{vcp.expiresAt ? new Date(vcp.expiresAt).toLocaleDateString() : 'Never'}</b></div></div>
+                <div><small style={{ color: '#64748b' }}>Expires</small><div><b>{vcp.expiresAt ? formatDate(vcp.expiresAt, storeSettings) : 'Never'}</b></div></div>
                 <div><small style={{ color: '#64748b' }}>Status</small><div><b>{vcp.isActive ? 'Active' : 'Inactive'}</b></div></div>
               </div>
               <div className="modal-actions">
@@ -1447,7 +1557,7 @@ export default function AdminDashboard() {
                   <tr><th>Title</th><th>URL</th><th>Sort</th><th>Active</th><th>Actions</th></tr>
                 </thead>
                 <tbody>
-                  {banners.map((b) => (
+                  {paginate(banners, gridPages.banners, 10).rows.map((b) => (
                     <tr key={b.id}>
                       <td>{b.title}</td>
                       <td>{b.ctaUrl}</td>
@@ -1466,6 +1576,7 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
+            <GridPagination total={banners.length} page={gridPages.banners} onPageChange={(p) => setGridPage('banners', p)} />
           </div>
 
           {openModal && openModal.entity === 'banners' && openModal.type !== 'view' && (
@@ -1557,7 +1668,7 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredReviews.map((r) => (
+                  {paginate(filteredReviews, gridPages.reviews, 10).rows.map((r) => (
                     <tr key={r.id}>
                       <td>
                         <input
@@ -1624,6 +1735,7 @@ export default function AdminDashboard() {
                 </tbody>
               </table>
             </div>
+            <GridPagination total={filteredReviews.length} page={gridPages.reviews} onPageChange={(p) => setGridPage('reviews', p)} />
           </div>
 
           {vr && (
@@ -1737,6 +1849,20 @@ export default function AdminDashboard() {
       {/* ───────────────────── SUPPORT & DISPUTES ───────────────────── */}
       {tab === 'support' && (
         <SupportInbox showSuccess={showSuccess} showError={showError} />
+      )}
+
+      {/* ───────────────────── SHIPPING ZONES ───────────────────── */}
+      {tab === 'shipping_zones' && (
+        <ShippingZoneManager
+          settings={settings}
+          showSuccess={showSuccess}
+          showError={showError}
+          onSaveBulk={async (payload) => {
+            await updateSettings(payload)
+            await loadSettings()
+            await invalidateCache?.()
+          }}
+        />
       )}
 
       {/* ───────────────────── SETTINGS ───────────────────── */}
@@ -1858,6 +1984,9 @@ function ProductForm({ mode, data, categories = [], brands = [], onSave, onCance
     discount: data?.discount ? String(data.discount) : '0',
     stock: data?.stock ? String(data.stock) : '0',
     freeShipping: data?.freeShipping ?? true,
+    isHot: Boolean(data?.isHot),
+    isFeatured: Boolean(data?.isFeatured),
+    isNew: Boolean(data?.isNew),
     image: data?.image || '',
     videoUrl: data?.videoUrl || '',
     categorySlug: data?.categorySlug || '',
@@ -1887,7 +2016,7 @@ function ProductForm({ mode, data, categories = [], brands = [], onSave, onCance
   const validate = () => {
     const errors = []
     if (!form.title.trim()) errors.push('Title is required')
-    if (form.sku.trim() && !/^\d{5}$/.test(form.sku.trim())) errors.push('SKU must be exactly 5 digits')
+    if (form.sku.trim() && !/^\d{4,12}$/.test(form.sku.trim())) errors.push('SKU must be at least 4 digits (4–12 digits)')
     if (form.price === '' || Number.isNaN(Number(form.price)) || Number(form.price) <= 0) errors.push('Price must be greater than 0')
     if (form.oldPrice !== '' && (Number.isNaN(Number(form.oldPrice)) || Number(form.oldPrice) < 0)) errors.push('Old price must be 0 or greater')
     if (form.discount !== '' && (Number.isNaN(Number(form.discount)) || Number(form.discount) < 0 || Number(form.discount) > 100)) errors.push('Discount must be between 0 and 100')
@@ -1930,6 +2059,9 @@ function ProductForm({ mode, data, categories = [], brands = [], onSave, onCance
         discount: Number(form.discount || 0),
         stock: Number(form.stock),
         freeShipping: form.freeShipping,
+        isHot: Boolean(form.isHot),
+        isFeatured: Boolean(form.isFeatured),
+        isNew: Boolean(form.isNew),
         image: img,
         videoUrl: (form.videoUrl || "").trim() || null,
         queuedFiles: queuedFiles.map((q) => q.file),
@@ -1970,17 +2102,17 @@ function ProductForm({ mode, data, categories = [], brands = [], onSave, onCance
           error={err && err.includes('Title') ? 'Title is required' : undefined}
         />
         <div className="field">
-          <label htmlFor="prod-sku">SKU (5-digit auto-generated)</label>
+          <label htmlFor="prod-sku">SKU (min 4 digits, auto-generated)</label>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
             <input
               id="prod-sku"
               className="admin-input"
               name="sku"
               value={form.sku}
-              onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value.replace(/\D/g, '').slice(0, 5) }))}
-              maxLength={5}
+              onChange={(e) => setForm((prev) => ({ ...prev, sku: e.target.value.replace(/\D/g, '').slice(0, 12) }))}
+              maxLength={12}
               inputMode="numeric"
-              placeholder="5-digit SKU (auto-generated)"
+              placeholder="Min 4-digit SKU (auto-generated)"
             />
             <button
               type="button"
@@ -2221,14 +2353,40 @@ function ProductForm({ mode, data, categories = [], brands = [], onSave, onCance
             />
           </div>
         )}
-        <label className="admin-form-check">
-          <input
-            type="checkbox"
-            checked={form.freeShipping}
-            onChange={(e) => setForm({ ...form, freeShipping: e.target.checked })}
-          />
-          Free shipping
-        </label>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 14, marginTop: 8 }}>
+          <label className="admin-form-check">
+            <input
+              type="checkbox"
+              checked={form.freeShipping}
+              onChange={(e) => setForm({ ...form, freeShipping: e.target.checked })}
+            />
+            Free shipping
+          </label>
+          <label className="admin-form-check">
+            <input
+              type="checkbox"
+              checked={form.isHot}
+              onChange={(e) => setForm({ ...form, isHot: e.target.checked })}
+            />
+            🔥 Hot Product
+          </label>
+          <label className="admin-form-check">
+            <input
+              type="checkbox"
+              checked={form.isFeatured}
+              onChange={(e) => setForm({ ...form, isFeatured: e.target.checked })}
+            />
+            ⭐ Featured Product
+          </label>
+          <label className="admin-form-check">
+            <input
+              type="checkbox"
+              checked={form.isNew}
+              onChange={(e) => setForm({ ...form, isNew: e.target.checked })}
+            />
+            ✨ New Product
+          </label>
+        </div>
       </div>
 
       <div className="admin-form-section">
@@ -2443,7 +2601,7 @@ function CategoryForm({ mode, data, categories = [], onSave, onCancel }) {
               style={{ fontSize: '0.84rem', maxWidth: '100%' }}
             />
             <div style={{ fontSize: '0.76rem', color: '#64748b', marginTop: 4 }}>
-              Upload 1 image (JPG, PNG, WebP). Replaces the emoji icon on the storefront.
+              Upload 1 image (JPG, PNG, WebP). Recommended: 400×400 px (1:1 square).
             </div>
           </div>
         </div>
@@ -2805,7 +2963,7 @@ function BannerForm({ mode, data, onSave, onCancel }) {
   const validate = () => {
     const errors = []
     if (!form.title.trim()) errors.push('Title is required')
-    if (form.sku.trim() && !/^\d{5}$/.test(form.sku.trim())) errors.push('SKU must be exactly 5 digits')
+    if (form.sku.trim() && !/^\d{4,12}$/.test(form.sku.trim())) errors.push('SKU must be at least 4 digits (4–12 digits)')
     if (!form.background.trim()) errors.push('Background is required')
     return errors
   }

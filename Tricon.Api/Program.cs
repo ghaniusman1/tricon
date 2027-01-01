@@ -150,16 +150,24 @@ app.Use(async (ctx, next) =>
 // ── Migrate then seed (non-fatal: logs error but doesn't crash the app) ─────
 using (var scope = app.Services.CreateScope())
 {
+    var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
     try
     {
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         await db.Database.MigrateAsync();
+    }
+    catch (Exception ex)
+    {
+        logger.LogWarning(ex, "Database.MigrateAsync skipped or failed (manual SQL migrations may already be applied).");
+    }
+
+    try
+    {
         await DbSeeder.SeedAsync(scope.ServiceProvider);
     }
     catch (Exception ex)
     {
-        var logger = scope.ServiceProvider.GetRequiredService<ILogger<Program>>();
-        logger.LogError(ex, "Database migration/seed failed — app will still start. Check SQL Server and connection string.");
+        logger.LogError(ex, "Database seeding failed — app will still start.");
     }
 }
 
