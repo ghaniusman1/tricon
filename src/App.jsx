@@ -13,7 +13,6 @@ import Products from './pages/Products.jsx'
 import ProductDetail from './pages/ProductDetail.jsx'
 import Cart from './pages/Cart.jsx'
 import Signup from './pages/Signup.jsx'
-
 const Categories = lazy(() => import('./pages/Categories.jsx'))
 const BrandPage = lazy(() => import('./pages/BrandPage.jsx'))
 const Checkout = lazy(() => import('./pages/Checkout.jsx'))

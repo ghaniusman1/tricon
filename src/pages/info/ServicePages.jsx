@@ -2,7 +2,6 @@ import { Link } from 'react-router-dom'
 import InfoLayout from '../../components/InfoLayout.jsx'
 import Accordion from '../../components/Accordion.jsx'
 import InfoForm from '../../components/InfoForm.jsx'
-import Steps from '../../components/Steps.jsx'
 import Sections from '../../components/Sections.jsx'
 import { trackOrder, submitSupport } from '../../api/index.js'
 import { useSettings } from '../../context/SettingsContext.jsx'
@@ -44,13 +43,33 @@ export const TrackOrder = () => (
         const stepIdx = Math.max(0, TRACK_STEPS.indexOf(order.status))
         const isCancelled = order.status === 'Cancelled'
         return (
-          <div className="track">
-            <p className="info-note">
-              Order <b>#{order.id}</b> · Status: <b>{order.status}</b>
-              {order.fulfillmentStatus && <> · Fulfillment: <b>{order.fulfillmentStatus}</b></>}
-              {' '}· Total: <b>{money(order.total)}</b>
-              {order.trackingNumber && <> · Tracking: <b>{order.carrier ? `${order.carrier} ` : ''}{order.trackingNumber}</b></>}
-            </p>
+          <div className="track-order-result">
+            <div className="track-order-summary-grid">
+              <div className="track-summary-card">
+                <small>Order</small>
+                <b>#{order.id}</b>
+              </div>
+              <div className="track-summary-card">
+                <small>Order Status</small>
+                <b>{order.status}</b>
+              </div>
+              {order.fulfillmentStatus && (
+                <div className="track-summary-card">
+                  <small>Fulfillment</small>
+                  <b>{order.fulfillmentStatus}</b>
+                </div>
+              )}
+              <div className="track-summary-card">
+                <small>Total</small>
+                <b>{money(order.total)}</b>
+              </div>
+              {order.trackingNumber && (
+                <div className="track-summary-card">
+                  <small>Tracking</small>
+                  <b>{order.carrier ? `${order.carrier} · ` : ''}{order.trackingNumber}</b>
+                </div>
+              )}
+            </div>
             {isCancelled ? (
               <p className="err">This order has been cancelled.</p>
             ) : (

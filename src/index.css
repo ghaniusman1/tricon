@@ -212,7 +212,7 @@ button.act { background: none; border: none; cursor: pointer; font: inherit; col
 .auth-tabs button { flex: 1; background: none; border: 0; padding: 10px; font-weight: 600; color: var(--muted); border-bottom: 3px solid transparent; }
 .auth-tabs button.on { color: var(--red); border-bottom-color: var(--red); }
 .auth small { color: var(--muted); text-align: center; }
-/* cart – modern refresh */
+/* cart â€“ modern refresh */
 .cart-page { grid-template-columns: 1fr 360px; gap: 24px; padding-top: 28px; padding-bottom: 48px; }
 .cart-page h1 { font-size: 1.6rem; letter-spacing: -.02em; margin-bottom: 16px; }
 .cart-page .block-card, .cart-page .summary-card { background: #fff; border-radius: 16px; box-shadow: var(--shadow); padding: 22px 24px; }
@@ -319,7 +319,7 @@ body { background: var(--bg); letter-spacing: -.005em; }
 .banner p { font-size: 1.02rem; }
 .btn-white { box-shadow: 0 8px 20px rgba(0,0,0,.18); padding: 12px 26px; transition: transform .15s; }
 .btn-white:hover { transform: translateY(-2px); }
-.btn-white::after { content: ' →'; }
+.btn-white::after { content: ' â†’'; }
 
 /* cards & sections */
 .block-card { border-radius: 22px; box-shadow: var(--shadow); border: 1px solid var(--line); }
@@ -713,7 +713,7 @@ body { overflow-x: hidden; }
 .jobs > div { display: flex; justify-content: space-between; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .jobs small { display: block; color: var(--muted); }
 
-/* info pages – modern refresh (shares the hero with the contact page) */
+/* info pages â€“ modern refresh (shares the hero with the contact page) */
 .info { padding-top: 28px; padding-bottom: 48px; }
 .info .info-body { margin: 0 auto; padding: 32px; min-height: 0; }
 .info-body > p:first-child { font-size: 1.02rem; }
@@ -721,7 +721,7 @@ body { overflow-x: hidden; }
 .info-body section h3 { margin: 0 0 6px; font-size: 1.05rem; }
 .info-body section ul { list-style: none; padding: 0; }
 .info-body section ul li { position: relative; padding-left: 22px; margin: 6px 0; }
-.info-body section ul li::before { content: '✓'; position: absolute; left: 0; color: var(--red); font-weight: 700; }
+.info-body section ul li::before { content: 'âœ“'; position: absolute; left: 0; color: var(--red); font-weight: 700; }
 .info-body section ol { padding-left: 22px; }
 .info-body section ol li::marker { color: var(--red); font-weight: 700; }
 .info-body section p { color: var(--muted); }
@@ -908,7 +908,7 @@ img, video, svg { max-width: 100%; }
   .fimg { aspect-ratio: 4 / 3; }
 }
 
-/* ─── Admin Dashboard ─── */
+/* â”€â”€â”€ Admin Dashboard â”€â”€â”€ */
 .admin-page { padding: 24px 16px; }
 .admin-header { margin-bottom: 24px; }
 .admin-header h1 { font-size: 1.75rem; margin-bottom: 4px; }
@@ -964,7 +964,7 @@ img, video, svg { max-width: 100%; }
 .muted { color: var(--muted); font-size: .9rem; }
 .err { color: #d92d20; font-size: .9rem; margin-bottom: 12px; }
 
-/* ─── Admin Layout ─── */
+/* â”€â”€â”€ Admin Layout â”€â”€â”€ */
 .admin-layout { display: flex; height: 100vh; overflow: hidden; background: #f3f4f6; }
 .admin-sidebar {
   position: fixed;
@@ -1141,7 +1141,7 @@ img, video, svg { max-width: 100%; }
   .admin-brand .brand-text { display: block; }
 }
 
-/* ─── Admin Modals ─── */
+/* â”€â”€â”€ Admin Modals â”€â”€â”€ */
 .modal-backdrop {
   position: fixed; inset: 0; background: rgba(0,0,0,.5);
   display: flex; align-items: center; justify-content: center;
@@ -1191,7 +1191,7 @@ img, video, svg { max-width: 100%; }
 .admin-view-details p { margin: 0; }
 .admin-view-details strong { color: #111827; }
 
-/* ─── Toast Notifications ─── */
+/* â”€â”€â”€ Toast Notifications â”€â”€â”€ */
 .toast-container {
   position: fixed;
   top: 20px;
@@ -1239,7 +1239,7 @@ img, video, svg { max-width: 100%; }
   to { opacity: 1; transform: none; }
 }
 
-/* ─── FormField ─── */
+/* â”€â”€â”€ FormField â”€â”€â”€ */
 .form-field { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
 .form-field-label { font-size: .85rem; font-weight: 600; color: #374151; }
 .form-field-required { color: #d92d20; }
@@ -1253,7 +1253,7 @@ img, video, svg { max-width: 100%; }
 .form-field-error { color: #d92d20; font-size: .78rem; font-weight: 500; }
 .form-field-helper { color: #6b7280; font-size: .78rem; }
 
-/* ─── SubmitButton ─── */
+/* â”€â”€â”€ SubmitButton â”€â”€â”€ */
 .btn-submit {
   display: inline-flex; align-items: center; gap: 8px;
   padding: 10px 20px; border: none; border-radius: 8px;
@@ -1270,7 +1270,7 @@ img, video, svg { max-width: 100%; }
   animation: spin .7s linear infinite;
 }
 
-/* ─── ColorManager ─── */
+/* â”€â”€â”€ ColorManager â”€â”€â”€ */
 .color-manager { display: flex; flex-direction: column; gap: 14px; padding: 12px 0; }
 .color-manager-label { font-size: .85rem; font-weight: 600; color: #374151; margin-bottom: 4px; }
 .color-list { display: flex; flex-wrap: wrap; gap: 10px; border: 1px dashed #d1d5db;
@@ -1310,7 +1310,7 @@ img, video, svg { max-width: 100%; }
 .btn-add:hover:not(:disabled) { background: #1d4ed8; }
 .btn-add:disabled { opacity: .5; cursor: not-allowed; }
 
-/* ─── SizeManager ─── */
+/* â”€â”€â”€ SizeManager â”€â”€â”€ */
 .size-manager { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
 .size-manager-label { font-size: .85rem; font-weight: 600; color: #374151; margin-bottom: 4px; }
 .size-chips { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1343,7 +1343,7 @@ img, video, svg { max-width: 100%; }
 }
 .btn-remove-size:hover { background: #fecaca; }
 
-/* ─── TierManager ─── */
+/* â”€â”€â”€ TierManager â”€â”€â”€ */
 .tier-manager { display: flex; flex-direction: column; gap: 12px; padding: 12px 0; }
 .tier-manager-label { font-size: .85rem; font-weight: 600; color: #374151; }
 .tier-list { display: flex; flex-direction: column; gap: 8px; }
@@ -1356,7 +1356,7 @@ img, video, svg { max-width: 100%; }
 .tier-empty { color: #9ca3af; font-size: .8rem; font-style: italic; padding: 8px; }
 .tier-add { display: flex; gap: 8px; align-items: center; border-top: 1px solid #e5e7eb; padding-top: 10px; }
 
-/* ─── Admin Forms - improved ─── */
+/* â”€â”€â”€ Admin Forms - improved â”€â”€â”€ */
 .admin-form-grid {
   display: grid; grid-template-columns: 1fr; gap: 10px;
 }
@@ -1378,7 +1378,7 @@ img, video, svg { max-width: 100%; }
 }
 .form-hint { font-size: .78rem; color: #6b7280; margin-top: 4px; }
 
-/* ─── Confirm delete modal - already styled above, keeping consistent ─── */
+/* â”€â”€â”€ Confirm delete modal - already styled above, keeping consistent â”€â”€â”€ */
 
 /* Responsive for admin forms */
 @media (max-width: 640px) {
@@ -1449,7 +1449,7 @@ img, video, svg { max-width: 100%; }
   .oc-totals { max-width: none; }
 }
 
-/* ─── Product Image Gallery (Admin) ─── */
+/* â”€â”€â”€ Product Image Gallery (Admin) â”€â”€â”€ */
 .image-gallery-manager { margin: 16px 0; }
 .image-gallery-header { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; }
 .image-gallery-header h3 { font-size: 1rem; font-weight: 700; color: #111827; margin: 0; }
@@ -1550,7 +1550,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Header Dropdown Menus ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Header Dropdown Menus â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .catnav .container {
   overflow: visible;
 }
@@ -1602,7 +1602,7 @@ img, video, svg { max-width: 100%; }
   color: #e11d48 !important;
 }
 
-/* ───────────────────── Dynamic CMS Page View ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Dynamic CMS Page View â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .cms-page {
   max-width: 860px;
   padding: 2.5rem 1rem 4rem;
@@ -1716,7 +1716,7 @@ img, video, svg { max-width: 100%; }
   margin: 0.75rem 0;
 }
 
-/* ───────────────────── WordPress-style Admin Menu & Page Builders ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ WordPress-style Admin Menu & Page Builders â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .wp-cms-wrap {
   display: flex;
   flex-direction: column;
@@ -2004,7 +2004,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Form Alignment & Full Responsive Polish ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Form Alignment & Full Responsive Polish â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .form-field,
 .admin-form-section,
 .admin-form-row > *,
@@ -2142,7 +2142,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Vuexy eCommerce Admin Theme ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Vuexy eCommerce Admin Theme â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .admin-shell {
   display: flex;
   min-height: 100vh;
@@ -2573,7 +2573,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Global Reusable Button System ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Global Reusable Button System â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ui-btn {
   display: inline-flex;
   align-items: center;
@@ -2628,7 +2628,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Modern Order Detail & Info View Cards ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Modern Order Detail & Info View Cards â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .odv {
   display: flex;
   flex-direction: column;
@@ -2877,7 +2877,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Modern Unified Popups & Data Grids ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Modern Unified Popups & Data Grids â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 
 /* Modals (Add / Edit / View / Delete Confirm) */
 .modal-backdrop {
@@ -3169,7 +3169,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Dynamic Footer Column Grid Fix ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Dynamic Footer Column Grid Fix â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ft-main.ft-cols-4 {
   grid-template-columns: 1.5fr repeat(4, minmax(0, 1fr));
   gap: 24px;
@@ -3207,7 +3207,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Modern Scrollbars ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Modern Scrollbars â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 * {
   scrollbar-width: thin;
   scrollbar-color: #cbd5e1 transparent;
@@ -3230,7 +3230,7 @@ img, video, svg { max-width: 100%; }
   background-clip: content-box;
 }
 
-/* ───────────────────── Sticky Header ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Sticky Header â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .public-header {
   position: sticky;
   top: 0;
@@ -3239,7 +3239,7 @@ img, video, svg { max-width: 100%; }
   box-shadow: 0 2px 14px rgba(15, 23, 42, 0.06);
 }
 
-/* ───────────────────── Modern Wishlist Heart Button ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Modern Wishlist Heart Button â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .wish-btn {
   display: inline-flex;
   align-items: center;
@@ -3300,7 +3300,7 @@ img, video, svg { max-width: 100%; }
   }
 }
 
-/* ───────────────────── Advanced Footer & Fixed Back-to-Top ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Advanced Footer & Fixed Back-to-Top â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .public-footer {
   background: #0f172a;
   color: #cbd5e1;
@@ -3370,7 +3370,7 @@ img, video, svg { max-width: 100%; }
   transform: translateY(-2px);
 }
 
-/* ───────────────────── Modern Contact Us Page ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Modern Contact Us Page â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .contact-v2 {
   padding: 2.5rem 1rem 4rem;
 }
@@ -3475,7 +3475,7 @@ img, video, svg { max-width: 100%; }
   font-size: 0.9rem;
 }
 
-/* ───────────────────── WooCommerce Category Checklist in Admin ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ WooCommerce Category Checklist in Admin â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .wc-cat-box {
   max-height: 170px;
   overflow-y: auto;
@@ -3515,7 +3515,7 @@ img, video, svg { max-width: 100%; }
   color: #059669;
 }
 
-/* ───────────────────── Checkout Polish ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Checkout Polish â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .ck-page {
   padding-bottom: 3rem;
 }
@@ -3527,7 +3527,7 @@ img, video, svg { max-width: 100%; }
 }
 
 
-/* ───────────────────── Footer Trust Cards Contrast Fix ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Footer Trust Cards Contrast Fix â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .public-footer {
   margin-top: 32px;
   padding-top: 24px;
@@ -3566,7 +3566,7 @@ img, video, svg { max-width: 100%; }
   }
 }
 
-/* ───────────────────── Amazon-Style Header, US Topbar & Left Mobile Drawer ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Amazon-Style Header, US Topbar & Left Mobile Drawer â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .amz-header .topbar {
   background: #0f172a;
   color: #e2e8f0;
@@ -3831,7 +3831,7 @@ img, video, svg { max-width: 100%; }
   }
 }
 
-/* ───────────────────── Upgraded Product Reviews & Storefront Polish ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Upgraded Product Reviews & Storefront Polish â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .rev-summary-card {
   display: flex;
   align-items: center;
@@ -4039,7 +4039,7 @@ img, video, svg { max-width: 100%; }
   to { opacity: 1; transform: translateY(0); }
 }
 
-/* ───────────────────── Professional Info & Form Pages (No Full-Width Stretched Forms) ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Professional Info & Form Pages (No Full-Width Stretched Forms) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .container.info {
   max-width: 920px;
   margin: 0 auto;
@@ -4114,7 +4114,7 @@ img, video, svg { max-width: 100%; }
   }
 }
 
-/* ───────────────────── Pro Admin Studio Polish ───────────────────── */
+/* â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ Pro Admin Studio Polish â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ */
 .amm-content {
   background: #f1f5f9;
 }
